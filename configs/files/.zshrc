@@ -98,3 +98,15 @@ function sinDB() {
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
+
+# --- kalibox awtkick ---------------------------------------------------------
+# Workaround: en este entorno el JVM no convierte los eventos X (expose/
+# resize) en eventos AWT, asi que toda app Swing (Burp Suite, loader/keygen)
+# abre una ventana en blanco/gris. Este agent fuerza el layout inicial y
+# repinta periodicamente. Requiere ~/.local/share/awtkick/awtkick.jar
+# (horneado en la imagen kali-pentest; ver DockerHack-Entorno/awtkick/).
+# Detalle: ~/.local/share/awtkick/Awtkick.java  (quitar = borrar estas lineas)
+if [[ -z "${JAVA_TOOL_OPTIONS:-}" || "${JAVA_TOOL_OPTIONS}" != *awtkick* ]]; then
+  export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+${JAVA_TOOL_OPTIONS} }-javaagent:$HOME/.local/share/awtkick/awtkick.jar"
+fi
+# --- fin awtkick -------------------------------------------------------------
