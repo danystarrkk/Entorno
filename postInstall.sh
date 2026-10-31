@@ -179,9 +179,14 @@ function configuracionEntorno() {
     # 5. Tema Orchis Dark Compact (S5: rm previo — en re-run el clone fallaba
     #    porque el destino ya existía; el install se re-ejecuta = refresh)
     echo -e "${blueColour}[+] Instalando y aplicando tema Orchis-Dark-Compact...${endColour}"
+    #    -c es el COLOR (standard|light|dark) y -s el TAMAÑO (standard|compact).
+    #    Antes pasábamos "compact" como color: install.sh salía con "Unrecognized
+    #    color variant" y, por set -e, abortaba todo el resto del script.
     rm -rf /tmp/Orchis-theme
-    git clone https://github.com/vinceliuice/Orchis-theme.git /tmp/Orchis-theme &>/dev/null
-    /tmp/Orchis-theme/install.sh -t all -c compact -s standard --tweaks solid &>/dev/null
+    git clone --depth 1 https://github.com/vinceliuice/Orchis-theme.git /tmp/Orchis-theme &>/dev/null
+    if ! /tmp/Orchis-theme/install.sh -t all -c dark -s compact --tweaks solid &>/dev/null; then
+      echo -e "${yellowColour}[!] No se pudo instalar el tema Orchis, se continúa....${endColour}"
+    fi
     rm -rf /tmp/Orchis-theme
 
     # gsettings con guarda: en el contenedor puede no haber DBus listo
