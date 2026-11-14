@@ -4,7 +4,7 @@ PANTALLA=$(xrandr | grep " connected" | awk '{print $1}')
 xrandr --output $PANTALLA --auto &
 
 # ==========================================
-# Configuraci�n del Entorno (bspc)
+# Configuración del Entorno (bspc)
 # ==========================================
 
 bspc monitor $(bspc query -M | head -n 1) -d 1 2 3 4 5 6
@@ -24,18 +24,18 @@ bspc rule -a Screenkey manage=off
 # Gestor de atajos de teclado (Solo iniciar si no existe)
 pgrep -x sxhkd >/dev/null || sxhkd &
 
-# Portapapeles y resoluci�n de la M�quina Virtual (KVM)
+# Portapapeles y resolución de la Máquina Virtual (KVM)
 killall -q spice-vdagent
 spice-vdagent &
 
 # Compositor visual (Picom) - Solo iniciar si no existe
 pgrep -x picom >/dev/null || picom &
 
-# Barra de estado (Aseg�rate de que launch.sh tenga un "killall -q polybar" adentro)
+# Barra de estado (Asegúrate de que launch.sh tenga un "killall -q polybar" adentro)
 $HOME/.config/polybar/launch.sh &
 
 # ==========================================
-# Ajustes r�pidos de una sola ejecuci�n
+# Ajustes rápidos de una sola ejecución
 # ==========================================
 
 # Fondo de pantalla
@@ -44,8 +44,8 @@ feh --bg-fill ~/Imágenes/wallpapers/02.\ Solarized\ Dark.png &
 # Compatibilidad para Java (pantallas grises)
 wmname LG3D &
 
-# Soluci�n para el cursor (forzar la flecha normal)
+# Solución para el cursor (forzar la flecha normal)
 xsetroot -cursor_name left_ptr &
 
-# Configuraci�n de teclado
+# Configuración de teclado
 setxkbmap -layout us -variant alt-intl
