@@ -4,7 +4,7 @@ PANTALLA=$(xrandr | grep " connected" | awk '{print $1}')
 xrandr --output $PANTALLA --auto &
 
 # ==========================================
-# Configuraci�n del Entorno (bspc)
+# Configuración del Entorno (bspc)
 # ==========================================
 
 bspc monitor $(bspc query -M | head -n 1) -d 1 2 3 4 5 6
@@ -24,19 +24,17 @@ bspc rule -a Screenkey manage=off
 # Gestor de atajos de teclado (Solo iniciar si no existe)
 pgrep -x sxhkd >/dev/null || sxhkd &
 
-# Portapapeles y resoluci�n de la M�quina Virtual (KVM)
-#pgrep -x spice-vdagent >/dev/null || spice-vdagent &
-
-pgrep -x vmware-user-suid-wrapper >/dev/null || vmware-user-suid-wrapper &
+# Portapapeles y resolución de la Máquina Virtual (KVM/SPICE)
+killall -q spice-vdagent 2>/dev/null; spice-vdagent &
 
 # Compositor visual (Picom) - Solo iniciar si no existe
 pgrep -x picom >/dev/null || picom &
 
-# Barra de estado (Aseg�rate de que launch.sh tenga un "killall -q polybar" adentro)
+# Barra de estado (Asegúrate de que launch.sh tenga un "killall -q polybar" adentro)
 $HOME/.config/polybar/launch.sh &
 
 # ==========================================
-# Ajustes r�pidos de una sola ejecuci�n
+# Ajustes rápidos de una sola ejecución
 # ==========================================
 
 # Fondo de pantalla (feh es más liviano que nitrogen en VM)
@@ -45,8 +43,8 @@ feh --no-fehbg --bg-fill "$HOME/Pictures/wallpapers/wallhaven-5y5537_1920x1200.p
 # Compatibilidad para Java (pantallas grises)
 wmname LG3D &
 
-# Soluci�n para el cursor (forzar la flecha normal)
+# Solución para el cursor (forzar la flecha normal)
 xsetroot -cursor_name left_ptr &
 
-# Configuraci�n de teclado
+# Configuración de teclado
 setxkbmap -layout us -variant alt-intl
