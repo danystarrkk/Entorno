@@ -12,6 +12,7 @@ ok() { echo "ok: $1"; }
 
 # ---------- S1: installer correctness (Arch) ----------
 bash -n postInstall.sh || fail "bash -n postInstall.sh"
+sh -n configs/bspwm/bspwmrc || fail "sh -n configs/bspwm/bspwmrc"
 bash -n configs/polybar/launch.sh || fail "bash -n configs/polybar/launch.sh"
 for bin in configs/rofi/bin/*; do
   bash -n "$bin" || fail "bash -n $bin"
@@ -55,7 +56,8 @@ grep -q 'local backend="xrender" blur="false"' postInstall.sh || fail "fallback 
 grep -q 'llvmpipe|softpipe' postInstall.sh || fail "filtro de renderizado por software ausente"
 
 s="$(mktemp -d)"
-trap 'rm -rf "$s"' EXIT
+fx="$(mktemp -d)"
+trap 'rm -rf "$s" "$fx"' EXIT
 apply_sed() {
   # Exact same expressions as configurarPicom() in postInstall.sh
   sed -E -i \
@@ -77,6 +79,35 @@ apply_sed glx true "$s/t.conf"
 grep -qE '^backend = "glx";$' "$s/t.conf" || fail "sed glx: backend no restauró"
 grep -qE '^blur-background = true;$' "$s/t.conf" || fail "sed glx: blur-background no restauró"
 ok "S4 picom auto-detect contract"
+
+# ---------- S4b: functional matrix driving the real configurarPicom() ----------
+sed -n '/^function configurarPicom/,/^}/p' postInstall.sh >"$fx/fn.sh"
+grep -q 'function configurarPicom' "$fx/fn.sh" || fail "extracción de configurarPicom falló"
+
+picom_case() { # $1 etiqueta, $2 fake glxinfo ('none' = sin glxinfo), $3 backend esperado, $4 blur esperado
+  local d="$fx/$1" out
+  mkdir -p "$d/.config/picom" "$d/bin"
+  cp configs/picom/picom.conf "$d/.config/picom/picom.conf"
+  if [ "$2" != "none" ]; then
+    printf '#!/bin/sh\n%s\n' "$2" >"$d/bin/glxinfo"
+    chmod +x "$d/bin/glxinfo"
+  fi
+  out="$(env -i HOME="$d" PATH="$d/bin:/usr/bin:/bin" rutaP="$d" bash -c 'source "$1/fn.sh"; configurarPicom' _ "$fx" 2>&1)" || fail "$1: configurarPicom falló: $out"
+  grep -qE "^backend = \"$3\";$" "$d/.config/picom/picom.conf" || fail "$1: backend != $3"
+  grep -qE "^blur-background = $4;$" "$d/.config/picom/picom.conf" || fail "$1: blur-background != $4"
+  grep -qE '^blur-method = "dual_kawase";$' "$d/.config/picom/picom.conf" || fail "$1: blur-method alterado"
+}
+
+picom_case real3d 'echo "direct rendering: Yes"; echo "OpenGL renderer string: virtio_gl"' glx true
+picom_case llvmpipe 'echo "direct rendering: Yes"; echo "OpenGL renderer string: llvmpipe (LLVM)"' xrender false
+picom_case softpipe 'echo "direct rendering: Yes"; echo "OpenGL renderer string: softpipe"' xrender false
+picom_case nodirect 'echo "direct rendering: no"' xrender false
+picom_case noglxinfo none xrender false
+
+cp "$fx/real3d/.config/picom/picom.conf" "$fx/before.conf"
+env -i HOME="$fx/real3d" PATH="$fx/real3d/bin:/usr/bin:/bin" rutaP="$fx/real3d" bash -c 'source "$1/fn.sh"; configurarPicom' _ "$fx" >/dev/null 2>&1
+cmp -s "$fx/before.conf" "$fx/real3d/.config/picom/picom.conf" || fail "configurarPicom no es idempotente"
+ok "S4b matriz funcional de configurarPicom"
 
 # ---------- extras: VM tuning + encoding ----------
 grep -qE 'background_opacity[[:space:]]+0.95' configs/kitty/kitty.conf || fail "kitty background_opacity 0.95 ausente"
