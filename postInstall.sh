@@ -80,13 +80,14 @@ function installDependencias() {
     fi
 
     # Transacción pacman SOLO con paquetes de repos oficiales.
-    # Equivalente S11 (stack grafico VMware): mesa = DRI vmwgfx + GLX de Mesa,
-    # mesa-utils = glxinfo, xorg-server = servidor + driver modesetting (con
-    # glamor). xf86-video-vmware NO: caido de los repos oficiales desde
-    # jun-2025 y archivado upstream; con VMSVGA el camino soportado es
-    # modesetting + vmwgfx + mesa.
+    # Stack gráfico KVM-QEMU (virtio-gl / virgl 3D + GLX de Mesa): mesa = DRI
+    # virtio + GLX, mesa-utils = glxinfo (lo usa configurarPicom),
+    # xorg-server = servidor + driver modesetting (con glamor).
+    # Agentes guest KVM-QEMU: qemu-guest-agent (integración con el host) y
+    # spice-vdagent (SPICE: portapapeles y resolución de la VM).
+    # psmisc = killall (lo usan bspwmrc y polybar/launch.sh).
     # S1: jdk21-openjdk = JDK21 binario oficial (extra), sin compilar.
-    sudo pacman -S --noconfirm --needed nautilus nmap arp-scan gobuster openbsd-netcat openssh python wget ttf-dejavu ttf-liberation noto-fonts noto-fonts-cjk noto-fonts-emoji noto-fonts-extra ttf-ubuntu-font-family ttf-opensans ttf-roboto adobe-source-han-sans-otc-fonts adobe-source-han-serif-otc-fonts xdg-user-dirs mesa mesa-utils xorg-server jdk21-openjdk
+    sudo pacman -S --noconfirm --needed nautilus nmap arp-scan gobuster openbsd-netcat openssh python wget ttf-dejavu ttf-liberation noto-fonts noto-fonts-cjk noto-fonts-emoji noto-fonts-extra ttf-ubuntu-font-family ttf-opensans ttf-roboto adobe-source-han-sans-otc-fonts adobe-source-han-serif-otc-fonts xdg-user-dirs mesa mesa-utils xorg-server jdk21-openjdk qemu-guest-agent spice-vdagent psmisc
 
     if grep -qE '^[[:space:]]*\[blackarch\]' /etc/pacman.conf; then
       echo -e "${blueColour}[+] Instalando herramientas de BlackArch...${endColour}"
@@ -118,7 +119,7 @@ function installDependencias() {
     # SOLO paquetes de repos oficiales verificados (archlinux.org API).
     # Los AUR van en el bucle guardado de abajo: un target inexistente no debe
     # abortar esta transacción completa (misma lección que BlackArch roto).
-    if yay -S --noconfirm dconf glib2 papirus-icon-theme net-tools flameshot pocl xclip xsel neovim xorg-xsetroot vim zsh bspwm sxhkd picom polybar rofi feh kitty zsh-syntax-highlighting bat lsd npm open-vm-tools wmname dash glib2-devel gtkmm3 firefox docker docker-compose unzip sddm arandr less tree ripgrep maim dunst libnotify xdotool alsa-utils viewnior mpc xorg-xrandr xorg-setxkbmap; then
+    if yay -S --noconfirm dconf glib2 papirus-icon-theme net-tools flameshot pocl xclip xsel neovim xorg-xsetroot vim zsh bspwm sxhkd picom polybar rofi feh kitty zsh-syntax-highlighting bat lsd npm wmname dash glib2-devel gtkmm3 firefox docker docker-compose unzip sddm arandr less tree ripgrep maim dunst libnotify xdotool alsa-utils viewnior mpc xorg-xrandr xorg-setxkbmap; then
       echo -e "${greenColour}    [+] Instalación de dependecias correctamente.....${endColour}"
     else
       echo -e "${redColour}    [!] Error en la Instalación de Dependencias....${endColour}"
@@ -137,6 +138,33 @@ function installDependencias() {
     echo -e "\n\t${redColour}[!] No se instalaran las dependecias, no se recomienda omitir este paso...  ${endColour}"
   fi
 
+}
+
+function configurarPicom() {
+  # S4: auto-detección del backend de picom para el guest KVM-QEMU.
+  # 3D real (virtio-gl / virgl) -> glx + blur dual_kawase; si no -> xrender (CPU).
+  local picomConf="$rutaP/.config/picom/picom.conf"
+  [ -f "$picomConf" ] || return 0
+
+  local backend="xrender" blur="false"
+
+  if command -v glxinfo >/dev/null 2>&1 &&
+    glxinfo -B 2>/dev/null | grep -qi "direct rendering: yes" &&
+    ! glxinfo -B 2>/dev/null | grep -qiE "llvmpipe|softpipe"; then
+    backend="glx"
+    blur="true"
+  fi
+
+  sed -E -i \
+    -e "s/^(backend[[:space:]]*=[[:space:]]*)\"?[a-z_]+\"?;?/\1\"${backend}\";/" \
+    -e "s/^(blur-background[[:space:]]*=[[:space:]]*)\"?[a-z]+\"?;?/\1${blur};/" \
+    "$picomConf"
+
+  if [ "$backend" == "glx" ]; then
+    echo -e "${greenColour}    [+] Picom: backend glx + blur dual_kawase (3D detectada)....${endColour}"
+  else
+    echo -e "${yellowColour}    [!] Picom: backend xrender sin blur (sin 3D acelerada)....${endColour}"
+  fi
 }
 
 function configuracionEntorno() {
@@ -205,6 +233,7 @@ function configuracionEntorno() {
     fi
 
     cp -r $rutaT/picom $rutaP/.config
+    configurarPicom
 
     sudo mkdir -p /usr/share/zsh-sudo/
 
@@ -214,8 +243,8 @@ function configuracionEntorno() {
     else
       sudo wget -O /usr/share/zsh-sudo/sudo.plugin.zsh https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/plugins/sudo/sudo.plugin.zsh &>/dev/null
     fi
-    sudo systemctl enable vmtoolsd.service || echo -e "${yellowColour}[!] No se pudo habilitar vmtoolsd.service, se continúa....${endColour}"
-    sudo systemctl enable vmware-vmblock-fuse.service || echo -e "${yellowColour}[!] No se pudo habilitar vmware-vmblock-fuse.service, se continúa....${endColour}"
+    sudo systemctl enable qemu-guest-agent.service || echo -e "${yellowColour}[!] No se pudo habilitar qemu-guest-agent.service, se continúa....${endColour}"
+    sudo systemctl enable spice-vdagentd.service || echo -e "${yellowColour}[!] No se pudo habilitar spice-vdagentd.service, se continúa....${endColour}"
     sudo systemctl enable docker.service || echo -e "${yellowColour}[!] No se pudo habilitar docker.service, se continúa....${endColour}"
 
     cd
