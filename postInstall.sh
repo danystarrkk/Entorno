@@ -91,7 +91,7 @@ function installDependencias() {
     # tarjeta de sonido); el powermenu ya no usa mpc/amixer.
     # Red sin consola: networkmanager gestiona el dispositivo interno de la VM y
     # network-manager-applet (nm-applet) da la GUI en la bandeja de polybar.
-    sudo pacman -S --noconfirm --needed nautilus nmap arp-scan gobuster openbsd-netcat openssh python wget ttf-dejavu ttf-liberation noto-fonts noto-fonts-cjk noto-fonts-emoji noto-fonts-extra ttf-ubuntu-font-family ttf-opensans ttf-roboto adobe-source-han-sans-otc-fonts adobe-source-han-serif-otc-fonts xdg-user-dirs mesa mesa-utils xorg-server jdk21-openjdk qemu-guest-agent spice-vdagent psmisc pipewire pipewire-pulse wireplumber networkmanager network-manager-applet
+    sudo pacman -S --noconfirm --needed nautilus nmap arp-scan gobuster openbsd-netcat openssh python wget ttf-dejavu ttf-liberation noto-fonts noto-fonts-cjk noto-fonts-emoji noto-fonts-extra ttf-ubuntu-font-family ttf-opensans ttf-roboto adobe-source-han-sans-otc-fonts adobe-source-han-serif-otc-fonts xdg-user-dirs mesa mesa-utils xorg-server jdk21-openjdk qemu-guest-agent spice-vdagent psmisc pipewire pipewire-pulse wireplumber networkmanager network-manager-applet networkmanager-dmenu
 
     if grep -qE '^[[:space:]]*\[blackarch\]' /etc/pacman.conf; then
       echo -e "${blueColour}[+] Instalando herramientas de BlackArch...${endColour}"
@@ -314,6 +314,7 @@ function configuracionEntorno() {
     rm -rf ~/.config/polybar/
     cp -r $rutaT/polybar $HOME/.config
     cp -r $rutaT/rofi $rutaP/.config
+    cp -r $rutaT/networkmanager-dmenu $rutaP/.config
     chmod +x $rutaP/.config/rofi/bin/*
 
     # S3: SDDM solo si bspwm quedó instalado. Si el lote de yay falló, habilitar

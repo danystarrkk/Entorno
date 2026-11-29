@@ -30,6 +30,7 @@ pantalla de login sin sesión gráfica).
 - `qemu-guest-agent`: integración con el host (hora, apagado, estado).
 - `spice-vdagent`: portapapeles compartido y resolución adaptativa (SPICE).
 - Servicios habilitados por el instalador: `qemu-guest-agent.service`, `spice-vdagentd.service` y `NetworkManager.service` (este último solo si no hay otro gestor de red activo, para no cortar la red de la VM). El paquete `network-manager-applet` aporta `nm-applet`, que arranca con bspwm y aparece en la bandeja de polybar para conectar y gestionar la red sin consola.
+- `networkmanager-dmenu` (repo oficial `extra`): abre un menú rofi para escanear redes WiFi, ingresar contraseñas, activar/desactivar WiFi, reescanear, ver la contraseña/QR actual y lanzar `nm-connection-editor`; atajo `super + w`. Nota: si la VM no tiene adaptador inalámbrico (virtio-net es cableado) no habrá redes WiFi que detectar.
 
 ### Realidad del drop-in de `spice-vdagentd`
 

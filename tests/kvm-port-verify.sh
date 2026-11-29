@@ -245,4 +245,13 @@ grep -q '^inactive_tab_foreground #c7c7c7$' configs/kitty/kitty.conf || fail "T9
 grep -qE '^no-fading-openclose = true;$' configs/picom/picom.conf || fail "T9: no-fading-openclose != true"
 ok "T9 contraste de pestañas + picom sin fade de apertura"
 
+# ---------- T10: GUI de red networkmanager-dmenu (rofi) ----------
+grep -E '^    sudo pacman -S --noconfirm --needed nautilus' postInstall.sh | grep -q 'networkmanager-dmenu' || fail "T10: networkmanager-dmenu ausente de la transacción pacman"
+grep -qFx 'super + w' configs/sxhkd/sxhkdrc || fail "T10: atajo super+w ausente en sxhkdrc"
+grep -q 'networkmanager_dmenu' configs/sxhkd/sxhkdrc || fail "T10: sxhkdrc no lanza networkmanager_dmenu"
+grep -q '^dmenu_command = rofi -dmenu$' configs/networkmanager-dmenu/config.ini || fail "T10: config sin rofi -dmenu"
+grep -q 'cp -r \$rutaT/networkmanager-dmenu' postInstall.sh || fail "T10: copia del config ausente"
+grep -q 'networkmanager-dmenu' README.md || fail "T10: networkmanager-dmenu no documentado en README"
+ok "T10 red: networkmanager-dmenu + atajo super+w"
+
 echo "ALL CHECKS PASSED"

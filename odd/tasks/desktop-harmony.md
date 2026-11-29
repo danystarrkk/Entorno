@@ -68,6 +68,21 @@ como conectarme a lred sin necesidad de la consola"
 - `tests/kvm-port-verify.sh`: bloque nuevo que verifica los tres anclajes (pacman, guard de
   servicio, autostart) + presencia en README.
 
+S9 — aplicativo de gestión de red: "ya para la red tambien algum aplicativo que me
+permita gestios agreguemos porque network-manager-applet no me permite detectar redes
+ingresar contraseñas y mas."
+- Se agrega `networkmanager-dmenu` (repo oficial `extra`, AUR no hace falta): menú en
+  rofi para escanear redes WiFi, ingresar contraseñas, activar/desactivar WiFi,
+  reescanear, ver contraseña/QR y lanzar `nm-connection-editor`.
+- `postInstall.sh`: `networkmanager-dmenu` en la transacción pacman oficial.
+- `configs/networkmanager-dmenu/config.ini`: `dmenu_command = rofi -dmenu` (mismo tema
+  ayu-dark del entorno), `terminal = kitty`, editor `nm-connection-editor`; solo colores
+  de la paleta (el test S5 escanea `*.ini`). Copia a `~/.config` en `configuracionEntorno`.
+- `configs/sxhkd/sxhkdrc`: atajo `super + w` → `networkmanager_dmenu` (sin consola).
+- `README.md`: documentar el programa, el atajo y la nota de hardware (sin adaptador
+  inalámbrico en la VM no hay redes WiFi que detectar; virtio-net es cable).
+- `tests/kvm-port-verify.sh`: bloque T10 (pacman, atajo, config, copia, README).
+
 ## Tasks
 
 - T1 · S1 · inline · configs/picom/picom.conf
@@ -81,6 +96,8 @@ como conectarme a lred sin necesidad de la consola"
   configs/bspwm/bspwmrc (nm-applet), README.md
 - T8 · S8 · inline · tests/kvm-port-verify.sh (bloque red GUI)
 - T9 · commits por unidad en rama feature/desktop-harmony
+- T10 · S9 · inline · postInstall.sh, configs/networkmanager-dmenu/config.ini,
+  configs/sxhkd/sxhkdrc, README.md, tests/kvm-port-verify.sh
 
 ## Log
 
@@ -114,3 +131,6 @@ Commits (rama `arch`): `8044257` docs(odd) · `b8b5f45` feat(red) ·
 Frontera de slice: `8044257..0844ed9`; `arch` acumula ~27 commits / ~3088 líneas desde
 `origin/main` (slice pasado de las ~400 líneas): la forma de publicación (push/PR) queda
 decisión del usuario.
+
+L5 — "ya para la red tambien algum aplicativo que me permita gestios agreguemos porque
+network-manager-applet no me permite detectar redes ingresar contraseñas y mas."
