@@ -2,7 +2,7 @@
     bg-col:  #10141c;
     bg-col-light: #161a24;
     border-col: #1b1f29;
-    selected-col: #1b1f29;
+    selected-col: #3388ff;
     blue: #39bae6;
     fg-col: #fcf8ec;
     fg-col2: #f07178;
@@ -76,7 +76,13 @@ element-icon {
 
 element selected {
     background-color:  @selected-col ;
-    text-color: @fg-col2  ;
+    text-color: @bg-col  ;
+}
+
+element normal.active,
+element alternate.active {
+    background-color:  @selected-col ;
+    text-color: @bg-col  ;
 }
 
 mode-switcher {

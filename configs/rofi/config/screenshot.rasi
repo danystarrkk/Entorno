@@ -123,14 +123,19 @@ element-text {
 }
 
 element selected {
-    background-color:               @BGA;
+    background-color:               @SELB;
     text-color:                     @SEL;
     border:                  		0px 0px 0px 0px;
     border-radius:                  10px;
     border-color:                  	@BDR;
 }
 
-element.active,
+element.active {
+  background-color: @SELB;
+  text-color: @SEL;
+  border-color: @SELB;
+}
+
 element.selected.urgent {
   background-color: @ON;
   text-color: @BG;
@@ -141,11 +146,16 @@ element.selected.urgent {
   border-color: @BDR;
 }
 
-element.urgent,
-element.selected.active {
+element.urgent {
   background-color: @OFF;
   text-color: @BG;
   border-color: @OFF;
+}
+
+element.selected.active {
+  background-color: @SELB;
+  text-color: @SEL;
+  border-color: @SELB;
 }
 
 element.selected.active {

@@ -110,7 +110,7 @@ cmp -s "$fx/before.conf" "$fx/real3d/.config/picom/picom.conf" || fail "configur
 ok "S4b matriz funcional de configurarPicom"
 
 # ---------- extras: VM tuning + encoding ----------
-grep -qE 'background_opacity[[:space:]]+0.95' configs/kitty/kitty.conf || fail "kitty background_opacity 0.95 ausente"
+grep -qE 'background_opacity[[:space:]]+0.85' configs/kitty/kitty.conf || fail "kitty background_opacity 0.85 ausente"
 grep -qE 'window_padding_width[[:space:]]+5' configs/kitty/color.ini || fail "kitty window_padding_width 5 ausente"
 grep -q 'enable-ipc = true' configs/polybar/config.ini || fail "polybar enable-ipc ausente"
 if grep -rlI $'\xef\xbf\xbd' postInstall.sh README.md configs/ >/dev/null 2>&1; then
@@ -228,5 +228,21 @@ grep -q 'Burpsuite-Professional' README.md || fail "README: dependencia Burp Pro
 grep -q 'super + {d,r,p,s}' configs/rofi/README.md || fail "rofi README: atajos {d,r,p,s} ausentes"
 grep -q 'powermenu' configs/rofi/README.md || fail "rofi README: powermenu sin documentar"
 ok "T3 documentación"
+
+# ---------- T8: red con GUI (NetworkManager + nm-applet) ----------
+grep -E '^    sudo pacman -S --noconfirm --needed nautilus' postInstall.sh | grep -q 'networkmanager network-manager-applet' || fail "T8 red: networkmanager/nm-applet ausente de la transacción pacman"
+grep -q 'systemctl enable --now NetworkManager.service' postInstall.sh || fail "T8 red: enable de NetworkManager ausente"
+grep -q 'gestor de red activo' postInstall.sh || fail "T8 red: guard de otro gestor activo ausente"
+grep -qE 'pgrep -x nm-applet >/dev/null \|\| nm-applet &' configs/bspwm/bspwmrc || fail "T8 red: autostart de nm-applet ausente en bspwmrc"
+grep -q 'NetworkManager' README.md || fail "T8 red: NetworkManager no documentado en README"
+ok "T8 red: NetworkManager + nm-applet"
+
+# ---------- T9: contraste de pestañas kitty (activo mucho más claro) ----------
+grep -q '^active_tab_background #3388ff$' configs/kitty/kitty.conf || fail "T9: active_tab_background != #3388ff"
+grep -q '^active_tab_foreground #0d1017$' configs/kitty/kitty.conf || fail "T9: active_tab_foreground != #0d1017"
+grep -q '^inactive_tab_background #161a24$' configs/kitty/kitty.conf || fail "T9: inactive_tab_background != #161a24"
+grep -q '^inactive_tab_foreground #c7c7c7$' configs/kitty/kitty.conf || fail "T9: inactive_tab_foreground != #c7c7c7"
+grep -qE '^no-fading-openclose = true;$' configs/picom/picom.conf || fail "T9: no-fading-openclose != true"
+ok "T9 contraste de pestañas + picom sin fade de apertura"
 
 echo "ALL CHECKS PASSED"

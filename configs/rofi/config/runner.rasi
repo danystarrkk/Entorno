@@ -124,12 +124,12 @@ element alternate.urgent {
 
 element normal.active,
 element alternate.active {
-    background-color:               @BGA;
-    text-color:                     @FG;
+    background-color:               @SELB;
+    text-color:                     @SEL;
 }
 
 element selected {
-    background-color:               @BGA;
+    background-color:               @SELB;
     text-color:                     @SEL;
     border:                  		0px 0px 0px 0px;
     border-radius:                  10px;
@@ -142,6 +142,6 @@ element selected.urgent {
 }
 
 element selected.active {
-    background-color:               @BGA;
-    color:                          @FG;
+    background-color:               @SELB;
+    text-color:                     @SEL;
 }
