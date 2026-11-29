@@ -134,3 +134,7 @@ decisión del usuario.
 
 L5 — "ya para la red tambien algum aplicativo que me permita gestios agreguemos porque
 network-manager-applet no me permite detectar redes ingresar contraseñas y mas."
+
+Evidencia T10: implementado por gentle-ai-worker (super + w verificado libre), suite
+`bash tests/kvm-port-verify.sh` → `ALL CHECKS PASSED` (21 ok, incluye T10), verificado
+también por el padre. Commit `82a9fb2`. Frontera de slice actualizada: `8044257..82a9fb2`.
