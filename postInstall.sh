@@ -89,7 +89,9 @@ function installDependencias() {
     # S1: jdk21-openjdk = JDK21 binario oficial (extra), sin compilar.
     # S8: pipewire/pipewire-pulse/wireplumber = stack de audio del guest (no hay
     # tarjeta de sonido); el powermenu ya no usa mpc/amixer.
-    sudo pacman -S --noconfirm --needed nautilus nmap arp-scan gobuster openbsd-netcat openssh python wget ttf-dejavu ttf-liberation noto-fonts noto-fonts-cjk noto-fonts-emoji noto-fonts-extra ttf-ubuntu-font-family ttf-opensans ttf-roboto adobe-source-han-sans-otc-fonts adobe-source-han-serif-otc-fonts xdg-user-dirs mesa mesa-utils xorg-server jdk21-openjdk qemu-guest-agent spice-vdagent psmisc pipewire pipewire-pulse wireplumber
+    # Red sin consola: networkmanager gestiona el dispositivo interno de la VM y
+    # network-manager-applet (nm-applet) da la GUI en la bandeja de polybar.
+    sudo pacman -S --noconfirm --needed nautilus nmap arp-scan gobuster openbsd-netcat openssh python wget ttf-dejavu ttf-liberation noto-fonts noto-fonts-cjk noto-fonts-emoji noto-fonts-extra ttf-ubuntu-font-family ttf-opensans ttf-roboto adobe-source-han-sans-otc-fonts adobe-source-han-serif-otc-fonts xdg-user-dirs mesa mesa-utils xorg-server jdk21-openjdk qemu-guest-agent spice-vdagent psmisc pipewire pipewire-pulse wireplumber networkmanager network-manager-applet
 
     if grep -qE '^[[:space:]]*\[blackarch\]' /etc/pacman.conf; then
       echo -e "${blueColour}[+] Instalando herramientas de BlackArch...${endColour}"
@@ -266,6 +268,16 @@ function configuracionEntorno() {
     printf '[Install]\nWantedBy=multi-user.target\n' | sudo tee /etc/systemd/system/spice-vdagentd.service.d/install.conf >/dev/null || echo -e "${yellowColour}[!] No se pudo escribir el drop-in de spice-vdagentd, se continúa....${endColour}"
     sudo systemctl daemon-reload || echo -e "${yellowColour}[!] No se pudo recargar las unidades de systemd, se continúa....${endColour}"
     sudo systemctl enable --now spice-vdagentd.service || echo -e "${yellowColour}[!] No se pudo habilitar spice-vdagentd.service, se continúa....${endColour}"
+    # Red sin consola: habilitar NetworkManager solo si no hay otro gestor activo;
+    # junto a dhcpcd/networkd/connman pelearía por las interfaces y podría cortar la red.
+    if systemctl is-active --quiet systemd-networkd.service 2>/dev/null \
+      || systemctl is-active --quiet dhcpcd.service 2>/dev/null \
+      || systemctl is-active --quiet connman.service 2>/dev/null \
+      || pgrep -x dhcpcd >/dev/null 2>&1; then
+      echo -e "${yellowColour}[!] Ya hay un gestor de red activo; NetworkManager no se habilita para no cortar la red....${endColour}"
+    else
+      sudo systemctl enable --now NetworkManager.service || echo -e "${yellowColour}[!] No se pudo habilitar NetworkManager.service, se continúa....${endColour}"
+    fi
     sudo systemctl enable docker.service || echo -e "${yellowColour}[!] No se pudo habilitar docker.service, se continúa....${endColour}"
     # S9: sin el grupo docker, "docker ps" da permission denied. Guardado para
     # re-ejecuciones: solo agrega si el usuario aún no está en el grupo.

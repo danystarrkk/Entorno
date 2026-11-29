@@ -34,6 +34,9 @@ pgrep -x picom >/dev/null || picom &
 # (lo usan dunstify de rofi/bin/screenshot y flameshot gui)
 pgrep -x dunst >/dev/null || dunst &
 
+# Gestor de red con GUI (nm-applet en la bandeja de polybar) - Solo iniciar si no existe
+pgrep -x nm-applet >/dev/null || nm-applet &
+
 # Barra de estado (Asegúrate de que launch.sh tenga un "killall -q polybar" adentro)
 $HOME/.config/polybar/launch.sh &
 
