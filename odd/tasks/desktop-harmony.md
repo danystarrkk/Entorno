@@ -108,3 +108,9 @@ lred sin necesidad de la consola."
 
 Evidencia: `bash tests/kvm-port-verify.sh` → ALL CHECKS PASSED (incluye T8 red GUI y
 T9 contraste de pestañas).
+
+Commits (rama `arch`): `8044257` docs(odd) · `b8b5f45` feat(red) ·
+`0844ed9` feat(escritorio) + tests. Los tres árboles verificados GREEN con la suite.
+Frontera de slice: `8044257..0844ed9`; `arch` acumula ~27 commits / ~3088 líneas desde
+`origin/main` (slice pasado de las ~400 líneas): la forma de publicación (push/PR) queda
+decisión del usuario.
