@@ -24,8 +24,16 @@ bspc rule -a Screenkey manage=off
 # Gestor de atajos de teclado (Solo iniciar si no existe)
 pgrep -x sxhkd >/dev/null || sxhkd &
 
-# Portapapeles y resolución de la Máquina Virtual (KVM/SPICE)
-killall -q spice-vdagent 2>/dev/null; spice-vdagent &
+# Portapapeles, arrastre y resolución adaptativa de la Máquina Virtual (VMware)
+# /etc/xdg/autostart/vmware-user.desktop ya lo lanza en sesiones XDG; aquí se
+# asegura sin duplicarlo (bspwm puede no pasar por ese autostart).
+if ! pgrep -f vmware-user >/dev/null 2>&1; then
+  if command -v vmware-user-suid-wrapper >/dev/null 2>&1; then
+    vmware-user-suid-wrapper &
+  else
+    vmware-user &
+  fi
+fi
 
 # Compositor visual (Picom) - Solo iniciar si no existe
 pgrep -x picom >/dev/null || picom &

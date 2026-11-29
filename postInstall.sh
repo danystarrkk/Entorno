@@ -80,18 +80,19 @@ function installDependencias() {
     fi
 
     # Transacción pacman SOLO con paquetes de repos oficiales.
-    # Stack gráfico KVM-QEMU (virtio-gl / virgl 3D + GLX de Mesa): mesa = DRI
-    # virtio + GLX, mesa-utils = glxinfo (lo usa configurarPicom),
+    # Stack gráfico VMware (vmwgfx 3D + GLX de Mesa): mesa = DRI vmwgfx + GLX,
+    # mesa-utils = glxinfo (lo usa configurarPicom),
     # xorg-server = servidor + driver modesetting (con glamor).
-    # Agentes guest KVM-QEMU: qemu-guest-agent (integración con el host) y
-    # spice-vdagent (SPICE: portapapeles y resolución de la VM).
+    # Integración guest VMware: open-vm-tools (vmtoolsd con el host; vmware-user
+    # con portapapeles, arrastre y resolución adaptativa) y xf86-input-libinput
+    # (entrada moderna; no se instala xf86-input-vmmouse, choca con libinput).
     # psmisc = killall (lo usan bspwmrc y polybar/launch.sh).
     # S1: jdk21-openjdk = JDK21 binario oficial (extra), sin compilar.
     # S8: pipewire/pipewire-pulse/wireplumber = stack de audio del guest (no hay
     # tarjeta de sonido); el powermenu ya no usa mpc/amixer.
     # Red sin consola: networkmanager gestiona el dispositivo interno de la VM y
     # network-manager-applet (nm-applet) da la GUI en la bandeja de polybar.
-    sudo pacman -S --noconfirm --needed nautilus nmap arp-scan gobuster openbsd-netcat openssh python wget ttf-dejavu ttf-liberation noto-fonts noto-fonts-cjk noto-fonts-emoji noto-fonts-extra ttf-ubuntu-font-family ttf-opensans ttf-roboto adobe-source-han-sans-otc-fonts adobe-source-han-serif-otc-fonts xdg-user-dirs mesa mesa-utils xorg-server jdk21-openjdk qemu-guest-agent spice-vdagent psmisc pipewire pipewire-pulse wireplumber networkmanager network-manager-applet networkmanager-dmenu
+    sudo pacman -S --noconfirm --needed nautilus nmap arp-scan gobuster openbsd-netcat openssh python wget ttf-dejavu ttf-liberation noto-fonts noto-fonts-cjk noto-fonts-emoji noto-fonts-extra ttf-ubuntu-font-family ttf-opensans ttf-roboto adobe-source-han-sans-otc-fonts adobe-source-han-serif-otc-fonts xdg-user-dirs mesa mesa-utils xorg-server jdk21-openjdk open-vm-tools xf86-input-libinput psmisc pipewire pipewire-pulse wireplumber networkmanager network-manager-applet networkmanager-dmenu
 
     if grep -qE '^[[:space:]]*\[blackarch\]' /etc/pacman.conf; then
       echo -e "${blueColour}[+] Instalando herramientas de BlackArch...${endColour}"
@@ -153,11 +154,12 @@ function installDependencias() {
 }
 
 function configurarPicom() {
-  # S4: auto-detección del backend de picom para el guest KVM-QEMU.
-  # 3D real (virtio-gl / virgl) -> glx + blur dual_kawase; si no -> xrender (CPU).
+  # S4: auto-detección del backend de picom para el guest VMware.
+  # 3D real (vmwgfx / SVGA3D con "Accelerate 3D graphics" en la VM) ->
+  # glx + blur dual_kawase; sin 3D (llvmpipe) -> xrender (CPU).
   # S7: glxinfo necesita DISPLAY; sin glxinfo no hay nada que detectar, y desde
   # una TTY (sin DISPLAY) glxinfo falla -> la condición es falsa y se conserva el
-  # fallback xrender (se avisa más abajo). Correr bajo X para detectar virtio-gl.
+  # fallback xrender (se avisa más abajo). Correr bajo X para detectar vmwgfx.
   local picomConf="$rutaP/.config/picom/picom.conf"
   [ -f "$picomConf" ] || return 0
 
@@ -260,14 +262,20 @@ function configuracionEntorno() {
     else
       sudo wget -O /usr/share/zsh-sudo/sudo.plugin.zsh https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/plugins/sudo/sudo.plugin.zsh &>/dev/null || echo -e "${yellowColour}[!] Falló la descarga del plugin sudo de zsh, se continúa....${endColour}"
     fi
-    sudo systemctl enable qemu-guest-agent.service || echo -e "${yellowColour}[!] No se pudo habilitar qemu-guest-agent.service, se continúa....${endColour}"
-    # S5: la spice-vdagentd de Arch viene SIN [Install], así que "enable" fallaba
-    # siempre y el error quedaba silenciado (sin portapapeles SPICE ni resolución
-    # adaptativa). Primero el drop-in con WantedBy= y luego habilitar + arrancar.
-    sudo mkdir -p /etc/systemd/system/spice-vdagentd.service.d || echo -e "${yellowColour}[!] No se pudo crear el directorio del drop-in de spice-vdagentd, se continúa....${endColour}"
-    printf '[Install]\nWantedBy=multi-user.target\n' | sudo tee /etc/systemd/system/spice-vdagentd.service.d/install.conf >/dev/null || echo -e "${yellowColour}[!] No se pudo escribir el drop-in de spice-vdagentd, se continúa....${endColour}"
-    sudo systemctl daemon-reload || echo -e "${yellowColour}[!] No se pudo recargar las unidades de systemd, se continúa....${endColour}"
-    sudo systemctl enable --now spice-vdagentd.service || echo -e "${yellowColour}[!] No se pudo habilitar spice-vdagentd.service, se continúa....${endColour}"
+    # S1 VMware: open-vm-tools trae unidades con [Install] (sin drop-in).
+    # vmtoolsd = integración con el host (hora, apagado, estado);
+    # vmware-vmblock-fuse = arrastre y soltar archivos entre host y guest.
+    sudo systemctl enable --now vmtoolsd.service || echo -e "${yellowColour}[!] No se pudo habilitar vmtoolsd.service, se continúa....${endColour}"
+    sudo systemctl enable --now vmware-vmblock-fuse.service || echo -e "${yellowColour}[!] No se pudo habilitar vmware-vmblock-fuse.service, se continúa....${endColour}"
+    # vmware-user (portapapeles + resolución adaptativa) se lanza desde la sesión
+    # X por /etc/xdg/autostart/vmware-user.desktop; si el paquete no lo dejó en
+    # su sitio, se copia desde /etc/vmware-tools/ (sin ese archivo no hay autofit
+    # ni portapapeles en bspwm).
+    if [ ! -f /etc/xdg/autostart/vmware-user.desktop ] && [ -f /etc/vmware-tools/vmware-user.desktop ]; then
+      sudo cp /etc/vmware-tools/vmware-user.desktop /etc/xdg/autostart/vmware-user.desktop || echo -e "${yellowColour}[!] No se pudo instalar vmware-user.desktop, se continúa....${endColour}"
+    fi
+    # Sincronización de hora con el host (requiere vmtoolsd corriendo).
+    sudo vmware-toolbox-cmd timesync enable || echo -e "${yellowColour}[!] No se pudo habilitar la sincronización de hora de VMware, se continúa....${endColour}"
     # Red sin consola: habilitar NetworkManager solo si no hay otro gestor activo;
     # junto a dhcpcd/networkd/connman pelearía por las interfaces y podría cortar la red.
     if systemctl is-active --quiet systemd-networkd.service 2>/dev/null \

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regression checks for the KVM-QEMU port on the `arch` branch (Spec: odd/tasks/arch-kvm-qemu.md, S1-S3).
+# Regression checks for the VMware guest port (Spec: odd/tasks/vmware-guest-port.md, S1-S7).
 # Structural contracts + picom sed round-trip. Exits 1 on the first failure.
 # Note: the installer itself needs a live Arch guest + sudo + network and is not executed here.
 
@@ -32,15 +32,18 @@ grep -q 'psmisc' postInstall.sh || fail "psmisc (killall) ausente: bspwmrc y pol
 grep -q 'gitconfig' postInstall.sh && fail "referencia muerta a .gitconfig"
 ok "S1 installer correctness"
 
-# ---------- S2: KVM-QEMU guest stack, sin VMware ----------
-grep -q 'qemu-guest-agent spice-vdagent' postInstall.sh || fail "guest stack ausente de la transacción pacman"
-grep -q 'enable qemu-guest-agent.service' postInstall.sh || fail "systemctl enable qemu-guest-agent ausente"
-grep -qE 'systemctl enable( --now)? spice-vdagentd\.service' postInstall.sh || fail "systemctl enable spice-vdagentd ausente"
-grep -q 'killall -q spice-vdagent' configs/bspwm/bspwmrc || fail "bloque SPICE ausente en bspwmrc"
-if grep -rIniE 'vmware|open-vm|vmtools|svga|vmwgfx|vmblock' postInstall.sh configs/ README.md >/dev/null 2>&1; then
-  fail "referencias VMware presentes"
+# ---------- S2: guest stack VMware (open-vm-tools), sin restos de otros hipervisores ----------
+grep -q 'open-vm-tools xf86-input-libinput' postInstall.sh || fail "guest stack ausente de la transacción pacman"
+grep -qE 'systemctl enable --now vmtoolsd\.service' postInstall.sh || fail "systemctl enable vmtoolsd ausente"
+grep -qE 'systemctl enable --now vmware-vmblock-fuse\.service' postInstall.sh || fail "systemctl enable vmware-vmblock-fuse ausente"
+grep -q '/etc/xdg/autostart/vmware-user.desktop' postInstall.sh || fail "autostart vmware-user.desktop ausente"
+grep -q '/etc/vmware-tools/vmware-user.desktop' postInstall.sh || fail "origen del autostart ausente"
+grep -q 'timesync enable' postInstall.sh || fail "vmware-toolbox-cmd timesync ausente"
+grep -q 'vmware-user' configs/bspwm/bspwmrc || fail "bloque vmware-user ausente en bspwmrc"
+if grep -rIniE 'kvm|qemu|spice|vdagent|virgl|virtio' postInstall.sh configs/ README.md >/dev/null 2>&1; then
+  fail "restos de otros hipervisores presentes"
 fi
-ok "S2 kvm guest stack"
+ok "S2 vmware guest stack"
 
 # ---------- S3: port fidelity ----------
 grep -q '^export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin$' configs/files_root/.zshrc || fail "PATH de root sin limpiar"
@@ -99,6 +102,7 @@ picom_case() { # $1 etiqueta, $2 fake glxinfo ('none' = sin glxinfo), $3 backend
 }
 
 picom_case real3d 'echo "direct rendering: Yes"; echo "OpenGL renderer string: virtio_gl"' glx true
+picom_case vmware3d 'echo "direct rendering: Yes"; echo "OpenGL renderer string: SVGA3D"' glx true
 picom_case llvmpipe 'echo "direct rendering: Yes"; echo "OpenGL renderer string: llvmpipe (LLVM)"' xrender false
 picom_case softpipe 'echo "direct rendering: Yes"; echo "OpenGL renderer string: softpipe"' xrender false
 picom_case nodirect 'echo "direct rendering: no"' xrender false
@@ -170,12 +174,13 @@ grep -qE 'powerlevel10k\.git ~/powerlevel10k.*\|\| echo' postInstall.sh || fail 
 grep -qE 'powerlevel10k\.git /root/powerlevel10k.*\|\| echo' postInstall.sh || fail "S4: clonación p10k (root) sin proteger"
 ok "S4 pasos de red protegidos"
 
-# ---------- S5 (hardening): drop-in [Install] de spice-vdagentd ----------
-grep -qF "printf '[Install]\\nWantedBy=multi-user.target\\n'" postInstall.sh || fail "S5: creación del drop-in spice-vdagentd ausente"
-grep -q 'spice-vdagentd.service.d/install.conf' postInstall.sh || fail "S5: path del drop-in ausente"
-grep -q 'systemctl daemon-reload' postInstall.sh || fail "S5: daemon-reload ausente"
-grep -q 'enable --now spice-vdagentd.service' postInstall.sh || fail "S5: enable --now spice-vdagentd ausente"
-ok "S5 drop-in spice-vdagentd"
+# ---------- S5 (hardening): servicios open-vm-tools (vmtoolsd + vmblock + autostart) ----------
+grep -q 'enable --now vmtoolsd.service' postInstall.sh || fail "S5: enable vmtoolsd ausente"
+grep -q 'enable --now vmware-vmblock-fuse.service' postInstall.sh || fail "S5: enable vmware-vmblock-fuse ausente"
+grep -q 'etc/xdg/autostart/vmware-user.desktop' postInstall.sh || fail "S5: path del autostart ausente"
+grep -q 'etc/vmware-tools/vmware-user.desktop' postInstall.sh || fail "S5: origen del autostart ausente"
+grep -q 'timesync enable' postInstall.sh || fail "S5: timesync de VMware ausente"
+ok "S5 servicios open-vm-tools"
 
 # ---------- S9: grupo docker ----------
 grep -q 'usermod -aG docker' postInstall.sh || fail "S9: usermod -aG docker ausente"
@@ -220,7 +225,10 @@ grep -q '^format-padding = 0$' configs/polybar/modules.ini || fail "S10: format-
 ok "S10 polybar 3.7"
 
 # ---------- T3: documentación (README real) ----------
-grep -q 'spice-vdagentd.service.d' README.md || fail "README: drop-in SPICE no documentado"
+grep -q 'open-vm-tools' README.md || fail "README: open-vm-tools no documentado"
+grep -q 'vmtoolsd' README.md || fail "README: vmtoolsd no documentado"
+grep -q 'vmware-user.desktop' README.md || fail "README: autostart vmware-user no documentado"
+grep -q 'vmwgfx' README.md || fail "README: módulo vmwgfx no documentado"
 grep -q 'pipewire' README.md || fail "README: PipeWire no documentado"
 grep -q 'usermod -aG docker' README.md || fail "README: grupo docker no documentado"
 grep -q 'kvantum' README.md || fail "README: kvantum/Qt no documentado"
