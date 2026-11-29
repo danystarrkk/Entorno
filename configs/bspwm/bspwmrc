@@ -30,6 +30,10 @@ killall -q spice-vdagent 2>/dev/null; spice-vdagent &
 # Compositor visual (Picom) - Solo iniciar si no existe
 pgrep -x picom >/dev/null || picom &
 
+# Notificaciones de escritorio (dunst) - Solo iniciar si no existe
+# (lo usan dunstify de rofi/bin/screenshot y flameshot gui)
+pgrep -x dunst >/dev/null || dunst &
+
 # Barra de estado (Asegúrate de que launch.sh tenga un "killall -q polybar" adentro)
 $HOME/.config/polybar/launch.sh &
 

@@ -35,7 +35,7 @@ ok "S1 installer correctness"
 # ---------- S2: KVM-QEMU guest stack, sin VMware ----------
 grep -q 'qemu-guest-agent spice-vdagent' postInstall.sh || fail "guest stack ausente de la transacción pacman"
 grep -q 'enable qemu-guest-agent.service' postInstall.sh || fail "systemctl enable qemu-guest-agent ausente"
-grep -q 'enable spice-vdagentd.service' postInstall.sh || fail "systemctl enable spice-vdagentd ausente"
+grep -qE 'systemctl enable( --now)? spice-vdagentd\.service' postInstall.sh || fail "systemctl enable spice-vdagentd ausente"
 grep -q 'killall -q spice-vdagent' configs/bspwm/bspwmrc || fail "bloque SPICE ausente en bspwmrc"
 if grep -rIniE 'vmware|open-vm|vmtools|svga|vmwgfx|vmblock' postInstall.sh configs/ README.md >/dev/null 2>&1; then
   fail "referencias VMware presentes"
@@ -117,5 +117,116 @@ if grep -rlI $'\xef\xbf\xbd' postInstall.sh README.md configs/ >/dev/null 2>&1; 
   fail "caracteres U+FFFD en archivos de texto"
 fi
 ok "extras"
+
+# ---------- S5: una sola paleta (ayu dark) en todo configs/ ----------
+# Cualquier literal de color fuera de la paleta ayu dark es una regresión.
+AYU_PALETTE="0d1017 10141c 161a24 1b1f29 3388ff 39bae6 5a6673 686868 70bf56 93e2c8 \
+95e6cb 4fbfff 59c2ff f06b73 f07178 ff8f40 fdb04c ffb454 aad94c d0a1ff \
+d2a6ff e6b450 e6c08a f29668 d95757 c7c7c7 fcf8ec ffffff"
+foreign=""
+while IFS= read -r hex; do
+  hex="${hex#\#}"
+  case " $AYU_PALETTE " in
+    *" ${hex,,} "*) ;;
+    *) foreign="${foreign}${hex} " ;;
+  esac
+done < <(grep -rhoIE '#[0-9a-fA-F]{6}' configs/ \
+  --include='*.ini' --include='*.conf' --include='*.rasi' --include='*.zsh' \
+  --include='*.zshrc' --include='*.sh' --include='bspwmrc' 2>/dev/null | sort -u)
+[ -z "$foreign" ] || fail "colores fuera de la paleta ayu dark: $foreign"
+ok "S5 paleta ayu dark unificada"
+
+# ---------- S3 (hardening): lote yay paquete-paquete + gate SDDM ----------
+grep -q 'if yay -S --noconfirm dconf' postInstall.sh && fail "S3: el lote grande de yay sigue todo-o-nada"
+grep -q 'for pkg in dconf' postInstall.sh || fail "S3: falta el bucle paquete-paquete del lote grande"
+grep -qE -- '--noconfirm --needed "\$pkg"' postInstall.sh || fail 'S3: el bucle no usa --noconfirm --needed "$pkg"'
+grep -q 'command -v bspwm' postInstall.sh || fail "S3: SDDM sin gate command -v bspwm"
+grep -q 'no hay sesión gráfica' postInstall.sh || fail "S3: falta el aviso de sesión gráfica ausente"
+bspwm_gate="$(grep -n 'command -v bspwm' postInstall.sh | head -1 | cut -d: -f1)"
+sddm_line="$(grep -n 'enable sddm.service' postInstall.sh | head -1 | cut -d: -f1)"
+desktop_line="$(grep -n '/usr/share/xsessions/bspwm.desktop' postInstall.sh | head -1 | cut -d: -f1)"
+if [ -z "$bspwm_gate" ] || [ -z "$sddm_line" ] || [ -z "$desktop_line" ]; then
+  fail "S3: líneas gate/sddm/desktop no encontradas"
+fi
+[ "$bspwm_gate" -lt "$sddm_line" ] || fail "S3: gate de bspwm no precede a enable sddm"
+[ "$bspwm_gate" -lt "$desktop_line" ] || fail "S3: bspwm.desktop queda fuera del gate"
+ok "S3 lote paquete-paquete + gate SDDM"
+
+# ---------- S4 (hardening): pasos de red protegidos ----------
+grep -qE 'git clone https://aur\.archlinux\.org/yay\.git.*\|\| echo' postInstall.sh || fail "S4: clonación de yay sin proteger"
+grep -qE 'makepkg -si.*\|\| echo' postInstall.sh || fail "S4: makepkg -si sin proteger"
+grep -qE 'xdg-user-dirs-update --force.*\|\| echo' postInstall.sh || fail "S4: xdg-user-dirs-update sin proteger"
+grep -qE 'wget.*Hack\.zip.*\|\| echo' postInstall.sh || fail "S4: wget Hack.zip sin proteger"
+grep -qE 'unzip -o.*Hack\.zip.*\|\| echo' postInstall.sh || fail "S4: unzip Hack.zip sin proteger"
+grep -qE 'wget.*JetBrainsMono\.zip.*\|\| echo' postInstall.sh || fail "S4: wget JetBrainsMono.zip sin proteger"
+grep -qE 'unzip -o.*JetBrainsMono\.zip.*\|\| echo' postInstall.sh || fail "S4: unzip JetBrainsMono.zip sin proteger"
+grep -qE 'danystarrkk/nvim.*\|\| echo' postInstall.sh || fail "S4: clonación de nvim sin proteger"
+grep -qE 'sudo wget -O /usr/share/zsh-sudo.*\|\| echo' postInstall.sh || fail "S4: wget del plugin sudo sin proteger"
+grep -qE 'junegunn/fzf\.git ~/.fzf.*\|\| echo' postInstall.sh || fail "S4: clonación de fzf (usuario) sin proteger"
+grep -qE '~/\.fzf/install --all.*\|\| echo' postInstall.sh || fail "S4: ~/.fzf/install sin proteger"
+grep -qE 'junegunn/fzf\.git /root/\.fzf.*\|\| echo' postInstall.sh || fail "S4: clonación de fzf (root) sin proteger"
+grep -qE '/root/\.fzf/install --all.*\|\| echo' postInstall.sh || fail "S4: /root/.fzf/install sin proteger"
+grep -qE 'powerlevel10k\.git ~/powerlevel10k.*\|\| echo' postInstall.sh || fail "S4: clonación p10k (usuario) sin proteger"
+grep -qE 'powerlevel10k\.git /root/powerlevel10k.*\|\| echo' postInstall.sh || fail "S4: clonación p10k (root) sin proteger"
+ok "S4 pasos de red protegidos"
+
+# ---------- S5 (hardening): drop-in [Install] de spice-vdagentd ----------
+grep -qF "printf '[Install]\\nWantedBy=multi-user.target\\n'" postInstall.sh || fail "S5: creación del drop-in spice-vdagentd ausente"
+grep -q 'spice-vdagentd.service.d/install.conf' postInstall.sh || fail "S5: path del drop-in ausente"
+grep -q 'systemctl daemon-reload' postInstall.sh || fail "S5: daemon-reload ausente"
+grep -q 'enable --now spice-vdagentd.service' postInstall.sh || fail "S5: enable --now spice-vdagentd ausente"
+ok "S5 drop-in spice-vdagentd"
+
+# ---------- S9: grupo docker ----------
+grep -q 'usermod -aG docker' postInstall.sh || fail "S9: usermod -aG docker ausente"
+grep -qE 'id -nG.*docker' postInstall.sh || fail "S9: guard de re-ejecución del grupo docker ausente"
+ok "S9 grupo docker"
+
+# ---------- S8: PipeWire en pacman + powermenu sin mpc/amixer ----------
+grep -E '^    sudo pacman -S --noconfirm --needed nautilus' postInstall.sh | grep -q 'pipewire pipewire-pulse wireplumber' || fail "S8: stack PipeWire ausente de la transacción pacman"
+grep -qE '\bmpc\b|\bamixer\b' configs/rofi/bin/powermenu && fail "S8: powermenu aún referencia mpc/amixer"
+ok "S8 PipeWire + powermenu"
+
+# ---------- S11: kvantum + plugin Qt GTK3 en el bucle yay (no en pacman) ----------
+grep -qE 'for pkgAur in .*kvantum' postInstall.sh || fail "S11: kvantum fuera del bucle yay"
+grep -qE 'for pkgAur in .*qt5gtk3-git' postInstall.sh || fail "S11: plugin Qt GTK3 fuera del bucle yay"
+grep -q 'confirmar en la VM' postInstall.sh || fail "S11: comentario de verificación en la VM ausente"
+if grep -E '^    sudo pacman -S --noconfirm --needed nautilus' postInstall.sh | grep -qE 'kvantum|qt5gtk'; then
+  fail "S11: paquetes Qt sin verificar dentro de la transacción pacman"
+fi
+ok "S11 kvantum + plugin Qt"
+
+# ---------- S6: dunst en bspwmrc ----------
+grep -qE 'pgrep -x dunst >/dev/null \|\| dunst &' configs/bspwm/bspwmrc || fail "S6: autostart de dunst ausente en bspwmrc"
+ok "S6 dunst en bspwmrc"
+
+# ---------- S7: picom TTY/DISPLAY ----------
+picom_fn="$(sed -n '/^function configurarPicom/,/^}/p' postInstall.sh)"
+printf '%s\n' "$picom_fn" | grep -q 'command -v glxinfo' || fail "S7: guard glxinfo ausente en configurarPicom"
+printf '%s\n' "$picom_fn" | grep -q 'DISPLAY' || fail "S7: caso TTY/DISPLAY no documentado en configurarPicom"
+printf '%s\n' "$picom_fn" | grep -q 'sin DISPLAY' || fail "S7: falta aviso de fallback xrender sin DISPLAY"
+ok "S7 picom TTY/DISPLAY"
+
+# ---------- S10: polybar 3.7 ----------
+grep -q 'tray-position' configs/polybar/config.ini && fail "S10: tray-position sin migrar"
+grep -q 'tray-padding =5' configs/polybar/config.ini && fail "S10: tray-padding del bar sin migrar"
+grep -q '^\[module/tray\]$' configs/polybar/config.ini || fail "S10: sección [module/tray] ausente"
+grep -q '^type = internal/tray$' configs/polybar/config.ini || fail "S10: type = internal/tray ausente"
+grep -qE '^modules-right = .* tray$' configs/polybar/config.ini || fail "S10: módulo tray no agregado a modules-right"
+grep -qE '^content(-[a-z]+)?[[:space:]]*=' configs/polybar/modules.ini && fail "S10: claves content* sin migrar a label en modules.ini"
+grep -q '^label-foreground = #1b1f29$' configs/polybar/modules.ini || fail "S10: label-foreground (round-*) ausente"
+grep -q '^label-background = #1b1f29$' configs/polybar/modules.ini || fail "S10: label-background (space2) ausente"
+grep -q '^format-padding = 0$' configs/polybar/modules.ini || fail "S10: format-padding (filesystem) ausente"
+ok "S10 polybar 3.7"
+
+# ---------- T3: documentación (README real) ----------
+grep -q 'spice-vdagentd.service.d' README.md || fail "README: drop-in SPICE no documentado"
+grep -q 'pipewire' README.md || fail "README: PipeWire no documentado"
+grep -q 'usermod -aG docker' README.md || fail "README: grupo docker no documentado"
+grep -q 'kvantum' README.md || fail "README: kvantum/Qt no documentado"
+grep -q 'Burpsuite-Professional' README.md || fail "README: dependencia Burp Pro no documentada"
+grep -q 'super + {d,r,p,s}' configs/rofi/README.md || fail "rofi README: atajos {d,r,p,s} ausentes"
+grep -q 'powermenu' configs/rofi/README.md || fail "rofi README: powermenu sin documentar"
+ok "T3 documentación"
 
 echo "ALL CHECKS PASSED"

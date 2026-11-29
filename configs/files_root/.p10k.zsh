@@ -188,8 +188,8 @@
 
   #################################[ os_icon: os identifier ]##################################
   # OS identifier color.
-  typeset -g POWERLEVEL9K_OS_ICON_FOREGROUND=#2e3440
-  typeset -g POWERLEVEL9K_OS_ICON_BACKGROUND=#e5e9f0
+  typeset -g POWERLEVEL9K_OS_ICON_FOREGROUND=#1b1f29
+  typeset -g POWERLEVEL9K_OS_ICON_BACKGROUND=#fcf8ec
   # Custom icon.
   # typeset -g POWERLEVEL9K_OS_ICON_CONTENT_EXPANSION='⭐'
 
@@ -218,7 +218,7 @@
 
   ##################################[ dir: current directory ]##################################
   # Current directory background color.
-  typeset -g POWERLEVEL9K_DIR_BACKGROUND=#5e81ac
+  typeset -g POWERLEVEL9K_DIR_BACKGROUND=#39bae6
   # Default current directory foreground color.
   typeset -g POWERLEVEL9K_DIR_FOREGROUND=254
   # If directory is too long, shorten some of its segments to the shortest possible unique
@@ -515,30 +515,30 @@
   # it will signify success by turning green.
   typeset -g POWERLEVEL9K_STATUS_OK=true
   typeset -g POWERLEVEL9K_STATUS_OK_VISUAL_IDENTIFIER_EXPANSION='✔'
-  typeset -g POWERLEVEL9K_STATUS_OK_FOREGROUND=#a3be8c
-  typeset -g POWERLEVEL9K_STATUS_OK_BACKGROUND=#4c566a
+  typeset -g POWERLEVEL9K_STATUS_OK_FOREGROUND=#aad94c
+  typeset -g POWERLEVEL9K_STATUS_OK_BACKGROUND=#5a6673
 
   # Status when some part of a pipe command fails but the overall exit status is zero. It may look
   # like this: 1|0.
   typeset -g POWERLEVEL9K_STATUS_OK_PIPE=true
   typeset -g POWERLEVEL9K_STATUS_OK_PIPE_VISUAL_IDENTIFIER_EXPANSION='✔'
-  typeset -g POWERLEVEL9K_STATUS_OK_PIPE_FOREGROUND=#a3be8c
-  typeset -g POWERLEVEL9K_STATUS_OK_PIPE_BACKGROUND=#4c566a
+  typeset -g POWERLEVEL9K_STATUS_OK_PIPE_FOREGROUND=#aad94c
+  typeset -g POWERLEVEL9K_STATUS_OK_PIPE_BACKGROUND=#5a6673
 
   # Status when it's just an error code (e.g., '1'). No need to show it if prompt_char is enabled as
   # it will signify error by turning red.
   typeset -g POWERLEVEL9K_STATUS_ERROR=true
   typeset -g POWERLEVEL9K_STATUS_ERROR_VISUAL_IDENTIFIER_EXPANSION='✘'
-  typeset -g POWERLEVEL9K_STATUS_ERROR_FOREGROUND=#bf616a
-  typeset -g POWERLEVEL9K_STATUS_ERROR_BACKGROUND=#4c566a
+  typeset -g POWERLEVEL9K_STATUS_ERROR_FOREGROUND=#f07178
+  typeset -g POWERLEVEL9K_STATUS_ERROR_BACKGROUND=#5a6673
 
   # Status when the last command was terminated by a signal.
   typeset -g POWERLEVEL9K_STATUS_ERROR_SIGNAL=true
   # Use terse signal names: "INT" instead of "SIGINT(2)".
   typeset -g POWERLEVEL9K_STATUS_VERBOSE_SIGNAME=false
   typeset -g POWERLEVEL9K_STATUS_ERROR_SIGNAL_VISUAL_IDENTIFIER_EXPANSION='✘'
-  typeset -g POWERLEVEL9K_STATUS_ERROR_SIGNAL_FOREGROUND=#bf616a
-  typeset -g POWERLEVEL9K_STATUS_ERROR_SIGNAL_BACKGROUND=#4c566a
+  typeset -g POWERLEVEL9K_STATUS_ERROR_SIGNAL_FOREGROUND=#f07178
+  typeset -g POWERLEVEL9K_STATUS_ERROR_SIGNAL_BACKGROUND=#5a6673
 
   # Status when some part of a pipe command fails and the overall exit status is also non-zero.
   # It may look like this: 1|0.
@@ -550,7 +550,7 @@
   ###################[ command_execution_time: duration of the last command ]###################
   # Execution time color.
   typeset -g POWERLEVEL9K_COMMAND_EXECUTION_TIME_FOREGROUND=0
-  typeset -g POWERLEVEL9K_COMMAND_EXECUTION_TIME_BACKGROUND=#ebcb8b
+  typeset -g POWERLEVEL9K_COMMAND_EXECUTION_TIME_BACKGROUND=#ffb454
   # Show duration of the last command if takes at least this many seconds.
   typeset -g POWERLEVEL9K_COMMAND_EXECUTION_TIME_THRESHOLD=3
   # Show this many fractional digits. Zero means round to seconds.
@@ -573,7 +573,7 @@
 
   #######################[ direnv: direnv status (https://direnv.net/) ]########################
   # Direnv color.
-  typeset -g POWERLEVEL9K_DIRENV_FOREGROUND=#81a1c1
+  typeset -g POWERLEVEL9K_DIRENV_FOREGROUND=#39bae6
   typeset -g POWERLEVEL9K_DIRENV_BACKGROUND=0
   # Custom icon.
   # typeset -g POWERLEVEL9K_DIRENV_VISUAL_IDENTIFIER_EXPANSION='⭐'
@@ -790,7 +790,7 @@
 
   ######[ midnight_commander: midnight commander shell (https://midnight-commander.org/) ]######
   # Midnight Commander shell color.
-  typeset -g POWERLEVEL9K_MIDNIGHT_COMMANDER_FOREGROUND=#81a1c1
+  typeset -g POWERLEVEL9K_MIDNIGHT_COMMANDER_FOREGROUND=#39bae6
   typeset -g POWERLEVEL9K_MIDNIGHT_COMMANDER_BACKGROUND=0
   # Custom icon.
   # typeset -g POWERLEVEL9K_MIDNIGHT_COMMANDER_VISUAL_IDENTIFIER_EXPANSION='⭐'
@@ -968,8 +968,8 @@
 
   ##################################[ context: user@hostname ]##################################
   # Context color when running with privileges.
-  typeset -g POWERLEVEL9K_CONTEXT_ROOT_FOREGROUND=#bf616a
-  typeset -g POWERLEVEL9K_CONTEXT_ROOT_BACKGROUND=#2e3440
+  typeset -g POWERLEVEL9K_CONTEXT_ROOT_FOREGROUND=#f07178
+  typeset -g POWERLEVEL9K_CONTEXT_ROOT_BACKGROUND=#1b1f29
   # Context color in SSH without privileges.
   typeset -g POWERLEVEL9K_CONTEXT_{REMOTE,REMOTE_SUDO}_FOREGROUND=3
   typeset -g POWERLEVEL9K_CONTEXT_{REMOTE,REMOTE_SUDO}_BACKGROUND=0

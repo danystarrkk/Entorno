@@ -95,8 +95,6 @@ $lock)
 $suspend)
   ans=$(rdialog &)
   if [[ $ans == "yes" ]] || [[ $ans == "YES" ]] || [[ $ans == "y" ]]; then
-    mpc -q pause
-    amixer set Master mute
     if command -v i3lock-fancy >/dev/null 2>&1; then
       i3lock-fancy
     else

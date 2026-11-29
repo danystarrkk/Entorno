@@ -87,7 +87,9 @@ function installDependencias() {
     # spice-vdagent (SPICE: portapapeles y resolución de la VM).
     # psmisc = killall (lo usan bspwmrc y polybar/launch.sh).
     # S1: jdk21-openjdk = JDK21 binario oficial (extra), sin compilar.
-    sudo pacman -S --noconfirm --needed nautilus nmap arp-scan gobuster openbsd-netcat openssh python wget ttf-dejavu ttf-liberation noto-fonts noto-fonts-cjk noto-fonts-emoji noto-fonts-extra ttf-ubuntu-font-family ttf-opensans ttf-roboto adobe-source-han-sans-otc-fonts adobe-source-han-serif-otc-fonts xdg-user-dirs mesa mesa-utils xorg-server jdk21-openjdk qemu-guest-agent spice-vdagent psmisc
+    # S8: pipewire/pipewire-pulse/wireplumber = stack de audio del guest (no hay
+    # tarjeta de sonido); el powermenu ya no usa mpc/amixer.
+    sudo pacman -S --noconfirm --needed nautilus nmap arp-scan gobuster openbsd-netcat openssh python wget ttf-dejavu ttf-liberation noto-fonts noto-fonts-cjk noto-fonts-emoji noto-fonts-extra ttf-ubuntu-font-family ttf-opensans ttf-roboto adobe-source-han-sans-otc-fonts adobe-source-han-serif-otc-fonts xdg-user-dirs mesa mesa-utils xorg-server jdk21-openjdk qemu-guest-agent spice-vdagent psmisc pipewire pipewire-pulse wireplumber
 
     if grep -qE '^[[:space:]]*\[blackarch\]' /etc/pacman.conf; then
       echo -e "${blueColour}[+] Instalando herramientas de BlackArch...${endColour}"
@@ -106,29 +108,37 @@ function installDependencias() {
       echo -e "${yellowColour}    [!] Ya está instalado yay, se omite la compilación....${endColour}"
     else
       if [ ! -d "${rutaT}/yay" ]; then
-        git clone https://aur.archlinux.org/yay.git "${rutaT}/yay"
+        git clone https://aur.archlinux.org/yay.git "${rutaT}/yay" || echo -e "${yellowColour}[!] Falló la clonación de yay, se continúa sin él....${endColour}"
       else
         echo -e "${yellowColour}    [!] Ya existe ${rutaT}/yay, se omite la clonación....${endColour}"
       fi
 
-      cd "${rutaT}/yay"
-      makepkg -si
+      if [ -d "${rutaT}/yay" ]; then
+        (cd "${rutaT}/yay" && makepkg -si) || echo -e "${yellowColour}[!] Falló la compilación de yay, se continúa sin él....${endColour}"
+      fi
       cd "${rutaE}"
     fi
 
     # SOLO paquetes de repos oficiales verificados (archlinux.org API).
     # Los AUR van en el bucle guardado de abajo: un target inexistente no debe
     # abortar esta transacción completa (misma lección que BlackArch roto).
-    if yay -S --noconfirm dconf glib2 papirus-icon-theme net-tools flameshot pocl xclip xsel neovim xorg-xsetroot vim zsh bspwm sxhkd picom polybar rofi feh kitty zsh-syntax-highlighting bat lsd npm wmname dash glib2-devel gtkmm3 firefox docker docker-compose unzip sddm arandr less tree ripgrep maim dunst libnotify xdotool alsa-utils viewnior mpc xorg-xrandr xorg-setxkbmap; then
-      echo -e "${greenColour}    [+] Instalación de dependecias correctamente.....${endColour}"
-    else
-      echo -e "${redColour}    [!] Error en la Instalación de Dependencias....${endColour}"
-    fi
+    # S3: lote paquete-paquete como el bucle AUR: un fallo avisa y se continúa;
+    # por eso más abajo SDDM solo se habilita si bspwm quedó instalado.
+    for pkg in dconf glib2 papirus-icon-theme net-tools flameshot pocl xclip xsel neovim xorg-xsetroot vim zsh bspwm sxhkd picom polybar rofi feh kitty zsh-syntax-highlighting bat lsd npm wmname dash glib2-devel gtkmm3 firefox docker docker-compose unzip sddm arandr less tree ripgrep maim dunst libnotify xdotool alsa-utils viewnior mpc xorg-xrandr xorg-setxkbmap; do
+      if ! yay -S --noconfirm --needed "$pkg"; then
+        echo -e "${yellowColour}[!] Falló el paquete ${pkg}, se continúa sin él....${endColour}"
+      fi
+    done
+
+    echo -e "${greenColour}    [+] Instalación de dependecias completada (revisar los avisos anteriores).....${endColour}"
 
     # Paquetes AUR uno por uno (S2): si alguno falla o no existe, aviso y continúa.
     # jdk22-graalvm-bin fuera: S1 lo reemplaza por jdk21-openjdk de repo.
     # i3lock-fancy no existe en AUR ni en repo: se usa i3lock-fancy-git (binario i3lock-fancy).
-    for pkgAur in arc-gtk-theme nitrogen i3lock-fancy-git; do
+    # S11: kvantum (repo extra) + qt5gtk3-git (plugin Qt5 para QT_QPA_PLATFORMTHEME=gtk3);
+    # verificados contra las APIs de Arch (no contra el host); confirmar en la VM que
+    # resuelven las apps Qt instaladas. Si alguno falta, el bucle continúa.
+    for pkgAur in arc-gtk-theme nitrogen i3lock-fancy-git kvantum qt5gtk3-git; do
       if ! yay -S --noconfirm --needed "$pkgAur"; then
         echo -e "${yellowColour}[!] Falló el paquete AUR ${pkgAur}, se continúa sin él....${endColour}"
       fi
@@ -143,6 +153,9 @@ function installDependencias() {
 function configurarPicom() {
   # S4: auto-detección del backend de picom para el guest KVM-QEMU.
   # 3D real (virtio-gl / virgl) -> glx + blur dual_kawase; si no -> xrender (CPU).
+  # S7: glxinfo necesita DISPLAY; sin glxinfo no hay nada que detectar, y desde
+  # una TTY (sin DISPLAY) glxinfo falla -> la condición es falsa y se conserva el
+  # fallback xrender (se avisa más abajo). Correr bajo X para detectar virtio-gl.
   local picomConf="$rutaP/.config/picom/picom.conf"
   [ -f "$picomConf" ] || return 0
 
@@ -162,6 +175,8 @@ function configurarPicom() {
 
   if [ "$backend" == "glx" ]; then
     echo -e "${greenColour}    [+] Picom: backend glx + blur dual_kawase (3D detectada)....${endColour}"
+  elif [ -z "${DISPLAY:-}" ]; then
+    echo -e "${yellowColour}    [!] Picom: sin DISPLAY (TTY), sin detección 3D: se conserva backend xrender sin blur....${endColour}"
   else
     echo -e "${yellowColour}    [!] Picom: backend xrender sin blur (sin 3D acelerada)....${endColour}"
   fi
@@ -176,24 +191,24 @@ function configuracionEntorno() {
 
     echo -e "\n${turquoiseColour}[+] Configuración del Entorno: ${endColour}"
 
-    xdg-user-dirs-update --force
+    xdg-user-dirs-update --force || echo -e "${yellowColour}[!] Falló xdg-user-dirs-update (¿rechazó el paso 1?), se continúa....${endColour}"
 
     # Anti-duplicados (S3): solo descargar/descomprimir si la fuente aún no está.
     if [ -n "$(ls -A "$rutaT/fonts/HackNerdFonts" 2>/dev/null)" ]; then
       echo -e "${yellowColour}    [!] Ya están las fuentes HackNerdFonts, se omite la descarga....${endColour}"
     else
-      wget -P $rutaT https://github.com/ryanoasis/nerd-fonts/releases/download/v3.4.0/Hack.zip
+      wget -P $rutaT https://github.com/ryanoasis/nerd-fonts/releases/download/v3.4.0/Hack.zip || echo -e "${yellowColour}[!] Falló la descarga de HackNerdFonts, se continúa....${endColour}"
       mkdir -p $rutaT/fonts/HackNerdFonts
-      unzip -o $rutaT/Hack.zip -d $rutaT/fonts/HackNerdFonts
+      unzip -o $rutaT/Hack.zip -d $rutaT/fonts/HackNerdFonts || echo -e "${yellowColour}[!] Falló descomprimir HackNerdFonts, se continúa....${endColour}"
       rm -rf $rutaT/Hack.zip
     fi
 
     if [ -n "$(ls -A "$rutaT/fonts/JetBrainsMono" 2>/dev/null)" ]; then
       echo -e "${yellowColour}    [!] Ya están las fuentes JetBrainsMono, se omite la descarga....${endColour}"
     else
-      wget -P $rutaT https://github.com/ryanoasis/nerd-fonts/releases/download/v3.4.0/JetBrainsMono.zip
+      wget -P $rutaT https://github.com/ryanoasis/nerd-fonts/releases/download/v3.4.0/JetBrainsMono.zip || echo -e "${yellowColour}[!] Falló la descarga de JetBrainsMono, se continúa....${endColour}"
       mkdir -p $rutaT/fonts/JetBrainsMono
-      unzip -o $rutaT/JetBrainsMono.zip -d $rutaT/fonts/JetBrainsMono
+      unzip -o $rutaT/JetBrainsMono.zip -d $rutaT/fonts/JetBrainsMono || echo -e "${yellowColour}[!] Falló descomprimir JetBrainsMono, se continúa....${endColour}"
       rm -rf $rutaT/JetBrainsMono.zip
     fi
 
@@ -216,7 +231,7 @@ function configuracionEntorno() {
     fi
 
     if [ ! -d "$rutaP/.config/nvim" ]; then
-      git clone --depth=1 https://github.com/danystarrkk/nvim "$rutaP/.config/nvim"
+      git clone --depth=1 https://github.com/danystarrkk/nvim "$rutaP/.config/nvim" || echo -e "${yellowColour}[!] Falló la clonación de nvim, se continúa sin él....${endColour}"
     else
       echo -e "${yellowColour}    [!] Ya existe $rutaP/.config/nvim, se omite la clonación....${endColour}"
     fi
@@ -241,16 +256,27 @@ function configuracionEntorno() {
     if [ -f /usr/share/zsh-sudo/sudo.plugin.zsh ]; then
       echo -e "${yellowColour}    [!] Ya existe el plugin sudo de zsh, se omite la descarga....${endColour}"
     else
-      sudo wget -O /usr/share/zsh-sudo/sudo.plugin.zsh https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/plugins/sudo/sudo.plugin.zsh &>/dev/null
+      sudo wget -O /usr/share/zsh-sudo/sudo.plugin.zsh https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/plugins/sudo/sudo.plugin.zsh &>/dev/null || echo -e "${yellowColour}[!] Falló la descarga del plugin sudo de zsh, se continúa....${endColour}"
     fi
     sudo systemctl enable qemu-guest-agent.service || echo -e "${yellowColour}[!] No se pudo habilitar qemu-guest-agent.service, se continúa....${endColour}"
-    sudo systemctl enable spice-vdagentd.service || echo -e "${yellowColour}[!] No se pudo habilitar spice-vdagentd.service, se continúa....${endColour}"
+    # S5: la spice-vdagentd de Arch viene SIN [Install], así que "enable" fallaba
+    # siempre y el error quedaba silenciado (sin portapapeles SPICE ni resolución
+    # adaptativa). Primero el drop-in con WantedBy= y luego habilitar + arrancar.
+    sudo mkdir -p /etc/systemd/system/spice-vdagentd.service.d || echo -e "${yellowColour}[!] No se pudo crear el directorio del drop-in de spice-vdagentd, se continúa....${endColour}"
+    printf '[Install]\nWantedBy=multi-user.target\n' | sudo tee /etc/systemd/system/spice-vdagentd.service.d/install.conf >/dev/null || echo -e "${yellowColour}[!] No se pudo escribir el drop-in de spice-vdagentd, se continúa....${endColour}"
+    sudo systemctl daemon-reload || echo -e "${yellowColour}[!] No se pudo recargar las unidades de systemd, se continúa....${endColour}"
+    sudo systemctl enable --now spice-vdagentd.service || echo -e "${yellowColour}[!] No se pudo habilitar spice-vdagentd.service, se continúa....${endColour}"
     sudo systemctl enable docker.service || echo -e "${yellowColour}[!] No se pudo habilitar docker.service, se continúa....${endColour}"
+    # S9: sin el grupo docker, "docker ps" da permission denied. Guardado para
+    # re-ejecuciones: solo agrega si el usuario aún no está en el grupo.
+    if ! id -nG "$USER" | grep -qw docker; then
+      sudo usermod -aG docker "$USER" || echo -e "${yellowColour}[!] No se pudo agregar $USER al grupo docker, se continúa....${endColour}"
+    fi
 
     cd
 
     if [ ! -d "$HOME/powerlevel10k" ]; then
-      git clone --depth=1 https://github.com/romkatv/powerlevel10k.git ~/powerlevel10k &>/dev/null
+      git clone --depth=1 https://github.com/romkatv/powerlevel10k.git ~/powerlevel10k &>/dev/null || echo -e "${yellowColour}[!] Falló la clonación de powerlevel10k (usuario), se continúa sin él....${endColour}"
     else
       echo -e "${yellowColour}    [!] Ya existe ~/powerlevel10k, se omite la clonación....${endColour}"
     fi
@@ -262,7 +288,7 @@ function configuracionEntorno() {
     cp $rutaT/files/.p10k.zsh $HOME
 
     if ! sudo test -d /root/powerlevel10k; then
-      sudo git clone --depth=1 https://github.com/romkatv/powerlevel10k.git /root/powerlevel10k &>/dev/null
+      sudo git clone --depth=1 https://github.com/romkatv/powerlevel10k.git /root/powerlevel10k &>/dev/null || echo -e "${yellowColour}[!] Falló la clonación de powerlevel10k (root), se continúa sin él....${endColour}"
     else
       echo -e "${yellowColour}    [!] Ya existe /root/powerlevel10k, se omite la clonación....${endColour}"
     fi
@@ -278,19 +304,25 @@ function configuracionEntorno() {
     cp -r $rutaT/rofi $rutaP/.config
     chmod +x $rutaP/.config/rofi/bin/*
 
-    echo -e "${blueColour}[+] Instalando SDDM mínimo...${endColour}"
+    # S3: SDDM solo si bspwm quedó instalado. Si el lote de yay falló, habilitar
+    # SDDM dejaría una pantalla de login sin sesión gráfica posible.
+    if command -v bspwm >/dev/null 2>&1; then
+      echo -e "${blueColour}[+] Instalando SDDM mínimo...${endColour}"
 
-    # Habilitar el servicio de SDDM
-    sudo systemctl enable sddm.service || echo -e "${yellowColour}[!] No se pudo habilitar sddm.service, se continúa....${endColour}"
+      # Habilitar el servicio de SDDM
+      sudo systemctl enable sddm.service || echo -e "${yellowColour}[!] No se pudo habilitar sddm.service, se continúa....${endColour}"
 
-    # Crear archivo de sesión para bspwm
-    sudo tee /usr/share/xsessions/bspwm.desktop >/dev/null <<'EOF'
+      # Crear archivo de sesión para bspwm
+      sudo tee /usr/share/xsessions/bspwm.desktop >/dev/null <<'EOF'
 [Desktop Entry]
 Name=bspwm
 Comment=Binary space partitioning window manager
 Exec=bspwm
 Type=Application
 EOF
+    else
+      echo -e "${yellowColour}[!] bspwm NO está instalado: no hay sesión gráfica; se omite habilitar SDDM y crear bspwm.desktop....${endColour}"
+    fi
 
     # Dark theme and icons
     gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || echo -e "${yellowColour}[!] No se pudo aplicar 'prefer-dark' con gsettings, se continúa....${endColour}"
@@ -308,18 +340,18 @@ EOF
 
     cd
     if [ ! -d "$HOME/.fzf" ]; then
-      git clone --depth 1 https://github.com/junegunn/fzf.git ~/.fzf
+      git clone --depth 1 https://github.com/junegunn/fzf.git ~/.fzf || echo -e "${yellowColour}[!] Falló la clonación de fzf (usuario), se continúa sin él....${endColour}"
     else
       echo -e "${yellowColour}    [!] Ya existe ~/.fzf, se omite la clonación....${endColour}"
     fi
-    ~/.fzf/install --all
+    ~/.fzf/install --all || echo -e "${yellowColour}[!] Falló la instalación de fzf (usuario), se continúa....${endColour}"
 
     if ! sudo test -d /root/.fzf; then
-      sudo git clone --depth 1 https://github.com/junegunn/fzf.git /root/.fzf
+      sudo git clone --depth 1 https://github.com/junegunn/fzf.git /root/.fzf || echo -e "${yellowColour}[!] Falló la clonación de fzf (root), se continúa sin él....${endColour}"
     else
       echo -e "${yellowColour}    [!] Ya existe /root/.fzf, se omite la clonación....${endColour}"
     fi
-    sudo /root/.fzf/install --all
+    sudo /root/.fzf/install --all || echo -e "${yellowColour}[!] Falló la instalación de fzf (root), se continúa....${endColour}"
 
     echo -e "${blueColour}[+] Aplicando variables globales para Tema Oscuro...${endColour}"
 

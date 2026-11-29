@@ -7,12 +7,12 @@ if [ -d "/sys/class/net/tun0" ]; then
 
   if [ -n "$IP" ]; then
     # Ícono grande con espacio de respiro
-    echo "%{F#1bbf3e}%{T2}󰅣  %{T-}%{F#ffffff}$IP"
+    echo "%{F#aad94c}%{T2}󰅣  %{T-}%{F#fcf8ec}$IP"
   else
     # Ícono grande de error con espacio
-    echo "%{F#1bbf3e}%{T2}󰅤  %{T-}%{F#ffffff}Error"
+    echo "%{F#aad94c}%{T2}󰅤  %{T-}%{F#fcf8ec}Error"
   fi
 else
   # Ícono grande de desconexión con espacio
-  echo "%{F#1bbf3e}%{T2}󰅤  %{T-}%{F#ffffff}Disconnected"
+  echo "%{F#aad94c}%{T2}󰅤  %{T-}%{F#fcf8ec}Disconnected"
 fi

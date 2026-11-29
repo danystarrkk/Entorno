@@ -1,12 +1,12 @@
 * {
-    BG:    #1E1D2Fff;
-    BGA:   #89DCEBff;
-    FG:    #D9E0EEff;
-    FGA:   #F28FADff;
-    BDR:   #96CDFBff;
-    SEL:   #1E1E2Eff;
-    UGT:   #F28FADff;
-    IMG:   #FAE3B0ff;
-    OFF:   #575268ff;
-    ON:    #ABE9B3ff;
+    BG:    #0d1017ff;
+    BGA:   #39bae6ff;
+    FG:    #fcf8ecff;
+    FGA:   #e6b450ff;
+    BDR:   #5a6673ff;
+    SEL:   #1b1f29ff;
+    UGT:   #f07178ff;
+    IMG:   #e6c08aff;
+    OFF:   #5a6673ff;
+    ON:    #aad94cff;
 }

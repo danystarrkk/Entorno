@@ -8,7 +8,7 @@ super + Return
 
 # program launcher
 super + d
-	rofi -show drun
+	$HOME/.config/rofi/bin/launcher
 
 super + r
 	$HOME/.config/rofi/bin/runner
@@ -120,10 +120,13 @@ super + alt + {h,j,k,l}
 super + shift + f
 	firefox
 
-# Burpsuite
+# Burpsuite Professional (no viene en BlackArch; instalarla aparte en /opt)
 super + shift + b
 	/opt/Burpsuite-Professional/burpsuitepro
 
-# Flameshot (Capturas de pantalla)
+# Capturas de pantalla: menu rofi (maim) y atajo directo a Flameshot
+super + s
+	$HOME/.config/rofi/bin/screenshot
+
 super + shift + s
 	flameshot gui
