@@ -41,12 +41,12 @@ buscando el mejor rendimiento posible dentro de la VM. Todo el alcance es guest
 
 | ID | Specs | Ruta | Commit |
 | --- | --- | --- | --- |
-| T1 | S1 | inline: `postInstall.sh` | pendiente |
-| T2 | S2 | inline: `configs/bspwm/bspwmrc` | pendiente |
-| T3 | S4, S7 | inline: `configs/picom/picom.conf` | pendiente |
-| T4 | S5 | inline: `README.md` | pendiente |
-| T5 | S3, S6 | inline: `tests/kvm-port-verify.sh` → `tests/vmware-port-verify.sh` | pendiente |
-| T6 | S1-S7 | inline: `bash tests/vmware-port-verify.sh` en verde | pendiente |
+| T1 | S1 | inline: `postInstall.sh` | 7ba15f0 |
+| T2 | S2 | inline: `configs/bspwm/bspwmrc` | 7ba15f0 |
+| T3 | S4, S7 | inline: `configs/picom/picom.conf` | 7ba15f0 |
+| T4 | S5 | inline: `README.md` | 7ba15f0 |
+| T5 | S3, S6 | inline: `tests/kvm-port-verify.sh` → `tests/vmware-port-verify.sh` | 7ba15f0 |
+| T6 | S1-S7 | inline: `bash tests/vmware-port-verify.sh` en verde | 7ba15f0 |
 
 ## Log
 
@@ -59,3 +59,14 @@ buscando el mejor rendimiento posible dentro de la VM. Todo el alcance es guest
   `xf86-input-libinput` en vez de `vmmouse`, `xf86-video-vmware` retirado a AUR
   (modesetting + vmwgfx es el camino moderno), 3D habilitada en *VM Settings >
   Display* con la advertencia de que a veces llvmpipe es más rápido.
+- **L3** — Evidencia T1-T6: `bash -n postInstall.sh`, `sh -n configs/bspwm/bspwmrc` OK;
+  `bash tests/vmware-port-verify.sh` → `ALL CHECKS PASSED` (20 ok, incluye el nuevo
+  bloque S2 vmware guest stack, S5 servicios open-vm-tools y el caso `SVGA3D` de S4b);
+  prueba negativa: reintroducir un literal prohibido en README hace fallar la suite con
+  `FAIL: restos de otros hipervisores presentes`; sin referencias al nombre viejo del test
+  fuera de `odd/`. Commit 7ba15f0. Frontera de slice: 3269 líneas cambiadas en 32 commits
+  sobre `origin/main` (incluye features previos); publicación queda para el usuario.
+- **L4** — Verificación independiente (`gentle-ai-verify`) NO disponible: el arranque fue
+  rechazado por el contrato del tool (requiere declaración `Risk: item N` en el handoff y
+  prohíbe relanzar); verificación hecha inline en su lugar. `Risk: item 5 (instalador
+  postInstall.sh)`.
