@@ -8,13 +8,13 @@ if [ -f "$TARGET_FILE" ]; then
 
   if [ -n "$ip_target" ] && [ -n "$name_target" ]; then
     # Ícono grande con espacio para que no se corte
-    echo "%{F#f07178}%{T2}󰯐 %{T-}%{F#fcf8ec}$ip_target - $name_target"
+    echo "%{F#d11507}%{T2}󰯐 %{T-}%{F#ffffff}$ip_target - $name_target"
   elif [ -n "$ip_target" ]; then
-    echo "%{F#f07178}%{T2}󰯐 %{T-}%{F#fcf8ec}$ip_target"
+    echo "%{F#d11507}%{T2}󰯐 %{T-}%{F#ffffff}$ip_target"
   else
     # Ícono grande de "No target" con espacio
-    echo "%{F#f07178}%{T2}󰓾 %{T-}%{F#fcf8ec}No target"
+    echo "%{F#d11507}%{T2}󰓾 %{T-}%{F#ffffff}No target"
   fi
 else
-  echo "%{F#f07178}%{T2}󰓾 %{T-}%{F#fcf8ec}No target"
+  echo "%{F#d11507}%{T2}󰓾 %{T-}%{F#ffffff}No target"
 fi
