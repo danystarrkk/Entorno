@@ -1,22 +1,34 @@
 <h3 align="center">
-	ayu dark — tema Rofi del entorno
+	<img src="https://raw.githubusercontent.com/catppuccin/catppuccin/main/assets/logos/exports/1544x1544_circle.png" width="100" alt="Logo"/><br/>
+	<img src="https://raw.githubusercontent.com/catppuccin/catppuccin/main/assets/misc/transparent.png" height="30" width="0px"/>
+	Catppuccin for <a href="https://github.com/catppuccin/rofi">Rofi - Deathemonic Theme</a>
+	<img src="https://raw.githubusercontent.com/catppuccin/catppuccin/main/assets/misc/transparent.png" height="30" width="0px"/>
 </h3>
 
 <p align="center">
-	Paleta única <a href="https://github.com/ayu-theme/vscode-ayu">ayu dark</a> compartida con
-	barra, terminal y prompt. Estructura basada en
-	<a href="https://github.com/catppuccin/rofi">Catppuccin — Deathemonic Theme</a>.
+	<a href="https://github.com/catppuccin/rofi/stargazers"><img src="https://img.shields.io/github/stars/catppuccin/rofi?colorA=363a4f&colorB=b7bdf8&style=for-the-badge"></a>
+	<a href="https://github.com/catppuccin/rofi/issues"><img src="https://img.shields.io/github/issues/catppuccin/rofi?colorA=363a4f&colorB=f5a97f&style=for-the-badge"></a>
+	<a href="https://github.com/catppuccin/rofi/contributors"><img src="https://img.shields.io/github/contributors/catppuccin/rofi?colorA=363a4f&colorB=a6da95&style=for-the-badge"></a>
+</p>
+
+<p align="center">
+	<img src="https://raw.githubusercontent.com/catppuccin/rofi/main/assets/deathemonic-rofi-launcher.png"/></br>
+	<img src="https://raw.githubusercontent.com/catppuccin/rofi/main/assets/deathemonic-rofi-powermenu.png"/></br>
+	<img src="https://raw.githubusercontent.com/catppuccin/rofi/main/assets/deathemonic-rofi-runmenu.png"/></br>
+	<img src="https://raw.githubusercontent.com/catppuccin/rofi/main/assets/deathemonic-rofi-screenshot.png"/></br>
 </p>
 
 ## Usage
 
-1. Instalar el entorno (copia `configs/` a `~/.config`)
+1. Clone this repository locally
 ```sh
-./postInstall.sh
+git clone https://github.com/catppuccin/rofi && cd rofi/deathemonic
 ```
 
-2. Los temas viven en `configs/rofi/themes/` — el activo es `ayu-dark.rasi`
-   (seleccionado desde `config.rasi`).
+2. Copy the content of this Theme to Rofi's config location
+```sh
+cp -r * ~/.config/rofi
+```
 
 3. Open Rofi with your Shortcutmanager (in this case sxhkd)
 ```sh
