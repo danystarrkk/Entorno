@@ -58,24 +58,54 @@ function installDependencias() {
     sudo pacman -S --needed --noconfirm base-devel git curl
 
     # Anti-duplicados (S3): si BlackArch ya está habilitado, no volver a correr strap.sh.
-    if grep -qE '^[[:space:]]*\[blackarch\]' /etc/pacman.conf; then
+    repoUpdated=0
+    if grep -qE '^[[:space:]]*\[blackarch\][[:space:]]*$' /etc/pacman.conf; then
       echo -e "${yellowColour}[!] El repositorio BlackArch ya está habilitado, se omite strap.sh....${endColour}"
     else
       echo -e "${blueColour}[+] Instalando repositorio BlackArch...${endColour}"
 
       strapDir="$(mktemp -d)"
+      strapSha256="dc0737cc75d64d03e9ec2212f989f17cdcf0162c2db5980e256093e293abfb8b"
 
-      if curl -fsSL -o "${strapDir}/strap.sh" https://blackarch.org/strap.sh &&
-        curl -fsSL -o "${strapDir}/strap.sh.sha1" https://blackarch.org/strap.sh.sha1 &&
-        (cd "${strapDir}" && sha1sum -c strap.sh.sha1); then
+      if (
+        cd "${strapDir}" &&
+          curl -fsSLO https://blackarch.org/strap.sh &&
+          echo "${strapSha256} strap.sh" | sha256sum -c -
+      ); then
         chmod +x "${strapDir}/strap.sh"
-        sudo "${strapDir}/strap.sh" || echo -e "${yellowColour}[!] Falló la ejecución de strap.sh, se continúa sin el repositorio BlackArch....${endColour}"
+        if (cd "${strapDir}" && sudo ./strap.sh); then
+          repoUpdated=1
+          echo -e "${greenColour}[+] strap.sh ejecutado correctamente${endColour}"
+        else
+          echo -e "${yellowColour}[!] Falló la ejecución de strap.sh, se continúa sin el repositorio BlackArch....${endColour}"
+        fi
       else
-        echo -e "${yellowColour}[!] Falló la descarga o la verificación SHA1 de strap.sh, se continúa sin el repositorio BlackArch....${endColour}"
+        echo -e "${yellowColour}[!] Falló la descarga o la verificación SHA-256 de strap.sh, se continúa sin el repositorio BlackArch....${endColour}"
       fi
 
       rm -rf "${strapDir}"
+    fi
 
+    # Habilitar [multilib] (requerido por BlackArch) de forma idempotente.
+    if grep -qE '^[[:space:]]*\[multilib\][[:space:]]*$' /etc/pacman.conf; then
+      echo -e "${yellowColour}[!] El repositorio [multilib] ya está habilitado en /etc/pacman.conf....${endColour}"
+    else
+      echo -e "${blueColour}[+] Habilitando repositorio [multilib] en /etc/pacman.conf...${endColour}"
+      if grep -qE '^[[:space:]]*#[[:space:]]*\[multilib\][[:space:]]*$' /etc/pacman.conf; then
+        sudo sed -i -E '/^[[:space:]]*#[[:space:]]*\[multilib\][[:space:]]*$/,+1 s/^[[:space:]]*#[[:space:]]*//' /etc/pacman.conf
+      else
+        printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' | sudo tee -a /etc/pacman.conf >/dev/null
+      fi
+
+      if grep -qE '^[[:space:]]*\[multilib\][[:space:]]*$' /etc/pacman.conf; then
+        repoUpdated=1
+        echo -e "${greenColour}[+] Repositorio [multilib] habilitado correctamente${endColour}"
+      else
+        echo -e "${yellowColour}[!] No se pudo habilitar [multilib] en /etc/pacman.conf....${endColour}"
+      fi
+    fi
+
+    if [ "$repoUpdated" -eq 1 ]; then
       sudo pacman -Syu
     fi
 

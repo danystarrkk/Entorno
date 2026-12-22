@@ -17,7 +17,7 @@ gráfico y de escritorio.
 
 El script es interactivo y consta de dos pasos:
 
-1. **Instalar dependencias** — pacman (repos oficiales + base hacking HTB/THM: `openvpn`, `nmap`, `rlwrap`, `socat`, `sqlmap`, `nikto`, `john`, `hydra`, `hashcat`, `metasploit`, `impacket`, `exploitdb`, etc.), repositorio **BlackArch** (descarga y verificación SHA1 de `strap.sh`, `whatweb`, `ffuf`, `burpsuite`, `seclists`, `netexec`, `evil-winrm`), yay y AUR (`arc-gtk-theme`, `i3lock-fancy-git`, `chisel-bin`).
+1. **Instalar dependencias** — pacman (repos oficiales + `[multilib]` + base hacking HTB/THM: `openvpn`, `nmap`, `rlwrap`, `socat`, `sqlmap`, `nikto`, `john`, `hydra`, `hashcat`, `metasploit`, `impacket`, `exploitdb`, etc.), repositorio **BlackArch** (descarga y verificación SHA-256 de `strap.sh`, `whatweb`, `ffuf`, `burpsuite`, `seclists`, `netexec`, `evil-winrm`), yay y AUR (`arc-gtk-theme`, `i3lock-fancy-git`, `chisel-bin`).
 2. **Configurar el entorno** — copia `configs/` a `~/.config`, fuentes, temas, shells y servicios.
 
 El script es **idempotente**: cada paso detecta lo ya instalado o copiado y lo omite.
