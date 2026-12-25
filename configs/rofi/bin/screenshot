@@ -1,101 +1,102 @@
 #!/usr/bin/env bash
-rofi_command="rofi -theme $HOME/.config/rofi/config/screenshot.rasi"
 
-time=`date +%Y-%m-%d-%I-%M-%S`
-geometry=`xrandr | head -n1 | cut -d',' -f2 | tr -d '[:blank:],current'`
-dir="`xdg-user-dir PICTURES`/Screenshots"
-file="Screenshot_${time}_${geometry}.png"
+ddir="$HOME/.config/rofi/config"
+rofi_cmd=(rofi -theme "$ddir/screenshot.rasi")
+
+timestamp="$(date +%Y-%m-%d-%I-%M-%S)"
+geometry="$(xrandr | head -n1 | awk -F',' '{print $2}' | awk '{print $2 "x" $4}')"
+dir="$(xdg-user-dir PICTURES 2>/dev/null || printf '%s' "$HOME/Pictures")/Screenshots"
+file="Screenshot_${timestamp}_${geometry}.png"
 
 # Icons
 icon1="camera-photo"
 icon2="alarm"
 
 # Buttons
-layout=`cat $HOME/.config/rofi/config/screenshot.rasi | grep BUTTON | cut -d'=' -f2 | tr -d '[:blank:],*/'`
+layout="$(grep -m1 'BUTTON' "$ddir/screenshot.rasi" | cut -d'=' -f2 | tr -d '[:blank:],*/')"
 if [[ "$layout" == "TRUE" ]]; then
-	screen="󰍹"
-	area="󰆞"
-	window="󰖲"
-	infive="󰔝"
-	inten="󰔜"
+  screen="󰍹"
+  area="󰆞"
+  window="󰖲"
+  infive="󰔝"
+  inten="󰔜"
 else
-	screen="󰍹 Capture Desktop"
-	area="󰆞 Capture Area"
-	window="󰖲 Capture Window"
-	infive="󰔝 Take in 3s"
-	inten="󰔜 Take in 10s"
+  screen="󰍹 Capture Desktop"
+  area="󰆞 Capture Area"
+  window="󰖲 Capture Window"
+  infive="󰔝 Take in 3s"
+  inten="󰔜 Take in 10s"
 fi
 
-# Notify and view screenshot
-notify_view () {
-	dunstify -u low --replace=699 -i $icon1 "Copied to clipboard."
-	viewnior ${dir}/"$file"
-	if [[ -e "$dir/$file" ]]; then
-		dunstify -u low --replace=699 -i $icon1 "Screenshot Saved."
-	else
-		dunstify -u low --replace=699 -i $icon1 "Screenshot Deleted."
-	fi
+notify_view() {
+  if [[ ! -s "${dir}/${file}" ]]; then
+    rm -f -- "${dir}/${file}"
+    return 1
+  fi
+  dunstify -u low --replace=699 -i "$icon1" "Copied to clipboard."
+  viewnior "${dir}/${file}"
+  if [[ -e "${dir}/${file}" ]]; then
+    dunstify -u low --replace=699 -i "$icon1" "Screenshot Saved."
+  else
+    dunstify -u low --replace=699 -i "$icon1" "Screenshot Deleted."
+  fi
 }
 
-# countdown
-countdown () {
-	for sec in `seq $1 -1 1`; do
-		dunstify -t 1000 --replace=699 -i $icon2 "Taking shot in : $sec"
-		sleep 1
-	done
+countdown() {
+  local sec
+  for sec in $(seq "$1" -1 1); do
+    dunstify -t 1000 --replace=699 -i "$icon2" "Taking shot in : $sec"
+    sleep 1
+  done
 }
 
-# take shots
-shotnow () {
-	cd ${dir} && sleep 0.5 && maim -u -f png | tee "$file" | xclip -selection clipboard -t image/png
-	notify_view
+capture_shot() {
+  cd -- "$dir" || return 1
+  if maim -u -f png "$@" "${file}" && [[ -s "${file}" ]]; then
+    xclip -selection clipboard -t image/png -i "${file}"
+    notify_view
+  else
+    rm -f -- "${file}"
+    return 1
+  fi
 }
 
-shot5 () {
-	countdown '3'
-	sleep 1 && cd ${dir} && maim -u -f png | tee "$file" | xclip -selection clipboard -t image/png
-	notify_view
+shotnow() {
+  sleep 0.5
+  capture_shot
 }
 
-shot10 () {
-	countdown '10'
-	sleep 1 && cd ${dir} && maim -u -f png | tee "$file" | xclip -selection clipboard -t image/png
-	notify_view
+shot5() {
+  countdown 3
+  sleep 1
+  capture_shot
 }
 
-shotwin () {
-	cd ${dir} && maim -u -f png -i `xdotool getactivewindow` | tee "$file" | xclip -selection clipboard -t image/png
-	notify_view
+shot10() {
+  countdown 10
+  sleep 1
+  capture_shot
 }
 
-shotarea () {
-	cd ${dir} && maim -u -f png -s -b 2 -c 0.35,0.55,0.85,0.25 -l | tee "$file" | xclip -selection clipboard -t image/png
-	notify_view
+shotwin() {
+  local active_win
+  active_win="$(xdotool getactivewindow)"
+  capture_shot -i "$active_win"
 }
 
-if [[ ! -d "$dir" ]]; then
-	mkdir -p "$dir"
-fi
+shotarea() {
+  capture_shot -s -b 2 -c 0.35,0.55,0.85,0.25 -l
+}
 
-# Variable passed to rofi
+mkdir -p -- "$dir"
+
 options="$screen\n$area\n$window\n$infive\n$inten"
 
-chosen="$(echo -e "$options" | $rofi_command -p 'Take A Shot' -dmenu -selected-row 0)"
-case $chosen in
-    $screen)
-		shotnow
-        ;;
-    $area)
-		shotarea
-        ;;
-    $window)
-		shotwin
-		;;
-    $infive)
-		shot5
-		;;
-    $inten)
-		shot10
-        ;;
+chosen="$(printf '%b' "$options" | "${rofi_cmd[@]}" -p 'Take A Shot' -dmenu -selected-row 0)"
+case "$chosen" in
+  "$screen") shotnow ;;
+  "$area") shotarea ;;
+  "$window") shotwin ;;
+  "$infive") shot5 ;;
+  "$inten") shot10 ;;
 esac
-

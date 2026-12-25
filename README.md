@@ -1,64 +1,72 @@
-# Entorno — Arch Linux como guest en KVM-QEMU
+# RigForce
 
-Configuración completa del entorno de trabajo (bspwm + polybar + picom + kitty + rofi + zsh)
-para una máquina virtual **Arch Linux** bajo **KVM-QEMU**, optimizada para rendimiento
-gráfico y de escritorio.
+Instalador modular e idempotente para entornos de pentesting y escritorio (`bspwm` + `polybar` + `picom` + `kitty` + `rofi` + `zsh`) sobre **Arch Linux**, **Kali Linux** y contenedores **KaliGhost**, con soporte para **KVM/QEMU**, **VMware**, **VirtualBox** y **bare-metal** desde una única rama principal.
 
-## Requisitos
-
-- VM Arch Linux con acceso a red y usuario con sudo.
-- Hipervisor KVM-QEMU con dispositivos **VirtIO** (video `virtio-vga` / `virtio-vga-gl` con virgl para 3D, entrada VirtIO) y canal **SPICE**.
-
-## Uso
+## Inicio rápido
 
 ```bash
-./postInstall.sh
+# Modo interactivo (detecta distro e hipervisor automáticamente)
+./rigforce.sh
+
+# Simulación sin modificar el sistema
+./rigforce.sh --distro arch --hypervisor kvm --dry-run
+
+# Ejecución no interactiva
+./rigforce.sh --distro kali --hypervisor vmware --yes
 ```
 
-El script es interactivo y consta de dos pasos:
+## Arquitectura modular
 
-1. **Instalar dependencias** — pacman (repos oficiales + `[multilib]` + base hacking HTB/THM: `openvpn`, `nmap`, `rlwrap`, `socat`, `sqlmap`, `nikto`, `john`, `hydra`, `hashcat`, `metasploit`, `impacket`, `exploitdb`, etc.), repositorio **BlackArch** (descarga y verificación SHA-256 de `strap.sh`, `whatweb`, `ffuf`, `burpsuite`, `seclists`, `netexec`, `evil-winrm`), yay y AUR (`arc-gtk-theme`, `i3lock-fancy-git`, `chisel-bin`).
-2. **Configurar el entorno** — copia `configs/` a `~/.config`, fuentes, temas, shells y servicios.
+| Ruta | Responsabilidad |
+| :--- | :--- |
+| `rigforce.sh` | Entrypoint principal: parseo CLI, detección automática, selector interactivo y orquestación (`distro` → `hypervisor` → `shell`). |
+| `lib/common.sh` | Helpers con `set -euo pipefail`: logging, `--dry-run`, `require_non_root`, `make_tmpdir` con limpieza `EXIT`, `install_dir_clean`, `ensure_root_config`, fuentes Nerd Fonts y `zsh-sudo` atómico. |
+| `lib/ui.sh` | Banner ASCII de RigForce y selector interactivo `ui_select` con cursores (fallback numerado fuera de TTY). |
+| `lib/detect.sh` | Autodetección de distro/entorno (`arch`, `kali`, `kalighost`) e hipervisor (`kvm`, `vmware`, `virtualbox`, `bare`). |
+| `distros/` | Módulos por perfil (`arch.sh`, `kali.sh`, `kalighost.sh`), cada uno con `distro_install_base` y `distro_configure_shell`. |
+| `hypervisors/` | Módulos de guest additions y ajustes gráficos (`kvm.sh`, `vmware.sh`, `virtualbox.sh`, `bare.sh`) vía `hypervisor_setup`. |
+| `configs/` | Configuraciones de escritorio (`bspwm`, `sxhkd`, `polybar`, `picom`, `kitty`, `rofi`, `wallpapers`), shell unificada (`configs/shell/{.zshrc,.p10k.zsh}`) y perfiles visuales de Kitty (`configs/profiles/{kali,kalighost}/kitty/`). |
+| `tests/verify.sh` | Suite de validación: `bash -n`, `sh -n`, `zsh -n`, `shellcheck`, chequeos estructurales y matriz `--dry-run`. |
 
-El script es **idempotente**: cada paso detecta lo ya instalado o copiado y lo omite.
+## Opciones CLI
 
-## Integración KVM-QEMU (SPICE + VirtIO)
+| Flag | Descripción |
+| :--- | :--- |
+| `--distro <arch\|kali\|kalighost>` | Selecciona el perfil de distribución/entorno. |
+| `--hypervisor <kvm\|vmware\|virtualbox\|bare>` | Selecciona el módulo de hipervisor o host físico. |
+| `--dry-run` | Simula e imprime las operaciones sin alterar el sistema. |
+| `-y`, `--yes` | Omite las confirmaciones interactivas. |
+| `--allow-root` | Permite ejecución como `root` dentro de contenedores `kalighost` (equivale a `RIGFORCE_ALLOW_ROOT=1`). |
+| `-h`, `--help` | Muestra la ayuda completa y variables de entorno soportadas. |
 
-- `qemu-guest-agent`: integración con el host (hora, apagado, estado).
-- `spice-vdagent`: portapapeles compartido y resolución adaptativa (SPICE).
-- `mesa` + `mesa-utils` + `xorg-server` + `xf86-input-libinput`: soporte VirtIO-GPU (`virtio-gl` / `virgl` + modesetting) y entrada VirtIO.
-- Drop-in systemd `/etc/systemd/system/spice-vdagentd.service.d/install.conf` (necesario en Arch porque la unidad del paquete no incluye `[Install]`), seguido de `daemon-reload` y `enable --now` para `qemu-guest-agent.service` y `spice-vdagentd.service`.
-- `configs/bspwm/bspwmrc` reinicia `spice-vdagent` en cada arranque de bspwm.
+## Matriz de soporte
 
-## Picom: auto-detección del backend
+| Distro / Entorno | Stack instalado | Hipervisores soportados | Perfil visual preservado |
+| :--- | :--- | :--- | :--- |
+| `arch` | `pacman` + `[multilib]` + BlackArch (SHA-256) + `yay` (en temp dir) + escritorio `bspwm` | `kvm`, `vmware`, `virtualbox`, `bare` | Diseño exacto de `backup/arch` |
+| `kali` | `apt-get` + escritorio `bspwm` + detección dinámica `batcat`/`bat` | `kvm`, `vmware`, `virtualbox`, `bare` | Diseño exacto de `backup/main` |
+| `kalighost` | Perfil headless para contenedores (CLI + `zsh` unificado + `kitty` opcional, sin WM) | `bare` (y no-op seguro en otros) | Diseño exacto de `backup/docker` |
 
-`configurarPicom()` (en `postInstall.sh`) detecta la capacidad 3D del guest con `glxinfo`:
+## Atajos principales actualizados
 
-| Capacidad del guest              | backend   | blur          |
-| -------------------------------- | --------- | ------------- |
-| 3D acelerada (virtio-gl / virgl) | `glx`     | `dual_kawase` |
-| Sin 3D (renderizado por software)| `xrender` | off           |
-
-## Optimización recomendada en el host (QEMU / libvirt)
-
-Para máxima fluidez del guest Arch con `bspwm` + `picom`:
-
-- **Video**: modelo `virtio` con `accel3d='yes'` (`virtio-vga-gl`).
-- **Display SPICE**: `<gl enable='yes'/>` y `<image compression='off'/>` (evita compresión CPU innecesaria en local).
-- **Entrada**: dispositivos VirtIO (`virtio-tablet-pci` / `virtio-keyboard-pci`) + canal SPICE activo para `spice-vdagent`.
+- `super + d`: lanzador `rofi -show drun`
+- `super + shift + p`: menú de energía (`rofi/bin/powermenu`, separado de `super + p` que enfoca `@parent` en `bspwm`)
+- `super + shift + b`: `burpsuite` (vía `$PATH`)
+- `super + shift + s`: `flameshot gui`
 
 ## Verificación
 
 ```bash
-./tests/kvm-port-verify.sh
+./tests/verify.sh
 ```
 
-Cheques estructurales: sintaxis de los scripts, stack guest KVM-QEMU, ausencia de restos
-de otros hipervisores, contrato de auto-detección de picom (round-trip del `sed`) y
-encoding UTF-8.
+Valida sintaxis (`bash -n`, `sh -n`, `zsh -n`), `shellcheck` en 0 errores/warnings sobre todos los scripts del repositorio, invariantes de configuración, pruebas unitarias de `lib/` y la matriz `--dry-run`.
 
-## Estructura
+## Respaldos heredados (`backup/*`)
 
-- `postInstall.sh` — instalador idempotente.
-- `configs/` — configuraciones del entorno (bspwm, picom, polybar, kitty, rofi, zsh).
-- `tests/kvm-port-verify.sh` — suite de regresión estructural.
+Las puntas históricas previas a la consolidación en RigForce se conservan mediante tags anotados en Git:
+
+- `backup/main`: versión anterior de Kali + VMware
+- `backup/arch`: versión anterior de Arch + KVM-QEMU
+- `backup/config-kvm`: port anterior de Kali + KVM-QEMU
+- `backup/docker`: versión anterior headless para Docker

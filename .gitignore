@@ -1,4 +1,8 @@
-./odd/
-./tests
-
+/odd/
 .env
+*.tmp
+configs/yay/
+configs/fonts/
+/tests/*
+!/tests/verify.sh
+

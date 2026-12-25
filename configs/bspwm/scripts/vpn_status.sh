@@ -1,18 +1,24 @@
 #!/bin/sh
 
-# Solo verificamos si la carpeta de la interfaz existe en el sistema (Costo de CPU: casi cero)
-if [ -d "/sys/class/net/tun0" ]; then
-  # Usamos 'ip' moderno en lugar de ifconfig para extraer la IP directamente
-  IP=$(ip -4 -br addr show tun0 2>/dev/null | awk '{print $3}' | cut -d/ -f1)
+# Detecta dinámicamente interfaces VPN activas (tun* y wg*)
+VPN_IFACE=""
+VPN_IP=""
 
-  if [ -n "$IP" ]; then
-    # Ícono grande con espacio de respiro
-    echo "%{F#1bbf3e}%{T2}󰅣  %{T-}%{F#ffffff}$IP"
-  else
-    # Ícono grande de error con espacio
-    echo "%{F#1bbf3e}%{T2}󰅤  %{T-}%{F#ffffff}Error"
+for net_path in /sys/class/net/tun* /sys/class/net/wg*; do
+  [ -d "$net_path" ] || continue
+  iface=${net_path##*/}
+  ip_addr=$(ip -4 -br addr show "$iface" 2>/dev/null | awk '{print $3}' | cut -d/ -f1)
+  VPN_IFACE="$iface"
+  if [ -n "$ip_addr" ]; then
+    VPN_IP="$ip_addr"
+    break
   fi
+done
+
+if [ -n "$VPN_IP" ]; then
+  echo "%{F#1bbf3e}%{T2}󰅣  %{T-}%{F#ffffff}$VPN_IP"
+elif [ -n "$VPN_IFACE" ]; then
+  echo "%{F#1bbf3e}%{T2}󰅤  %{T-}%{F#ffffff}Error"
 else
-  # Ícono grande de desconexión con espacio
   echo "%{F#1bbf3e}%{T2}󰅤  %{T-}%{F#ffffff}Disconnected"
 fi

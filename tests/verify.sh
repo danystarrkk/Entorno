@@ -1,0 +1,418 @@
+#!/usr/bin/env bash
+# RigForce — Verification suite (syntax, shellcheck, structural checks, idempotency unit tests, --dry-run matrix)
+
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+PASS_COUNT=0
+FAIL_COUNT=0
+
+pass() {
+  PASS_COUNT=$((PASS_COUNT + 1))
+  printf '[PASS] %s\n' "$*"
+}
+
+fail() {
+  FAIL_COUNT=$((FAIL_COUNT + 1))
+  printf '[FAIL] %s\n' "$*" >&2
+}
+
+run_check() {
+  local label="$1"
+  shift
+  if "$@"; then
+    pass "$label"
+  else
+    fail "$label"
+  fi
+}
+
+check_no_legacy_duplicates() {
+  [[ ! -e postInstall.sh && ! -e configs/files && ! -e configs/files_root && ! -e configs/bspwm/scripts/bspwm_resize ]]
+}
+
+check_sxhkd_super_p() {
+  local count
+  count="$(grep -cE '^super \+ p$' configs/sxhkd/sxhkdrc || true)"
+  [[ "$count" -eq 0 ]] && grep -qE '^super \+ shift \+ p$' configs/sxhkd/sxhkdrc
+}
+
+check_sxhkd_burp() {
+  ! grep -q 'Burpsuite-Professional' configs/sxhkd/sxhkdrc &&
+    grep -qE '^[[:space:]]+burpsuite$' configs/sxhkd/sxhkdrc
+}
+
+check_powermenu_clean() {
+  ! grep -qE '(mpc -q|[$]DIR)' configs/rofi/bin/powermenu
+}
+
+check_polybar_config() {
+  grep -qE '^screenchange-reload[[:space:]]*=[[:space:]]*true$' configs/polybar/config.ini &&
+    ! grep -q '^font-3' configs/polybar/config.ini
+}
+
+check_polybar_modules() {
+  ! grep -q '^ws-icon-6' configs/polybar/modules.ini &&
+    ! grep -q '%H:%M %p' configs/polybar/modules.ini
+}
+
+check_no_kvantum_override() {
+  ! grep -rqE '^[^#]*QT_STYLE_OVERRIDE=kvantum' rigforce.sh lib/ distros/ hypervisors/
+}
+
+check_visual_profiles() {
+  [[ -f configs/kitty/color.ini &&
+    -f configs/profiles/kali/kitty/color.ini &&
+    -f configs/profiles/kalighost/kitty/color.ini ]]
+}
+
+check_gitkeep_mode() {
+  [[ ! -x configs/polybar/.gitkeep ]]
+}
+
+check_common_unit() {
+  local tmp_path
+  tmp_path="$(
+    bash -euo pipefail -c '
+      source lib/common.sh
+      make_tmpdir d rf-verify
+      mkdir -p "$d/src" "$d/dest"
+      printf ok > "$d/src/f"
+      install_dir_clean "$d/src" "$d/dest/app" user
+      install_dir_clean "$d/src" "$d/dest/app" user
+      [[ -f "$d/dest/app/f" && ! -d "$d/dest/app/src" ]]
+      if install_dir_clean "$d/src" /root/.config user 2>/dev/null; then exit 1; fi
+      printf "%s" "$d"
+    '
+  )"
+  [[ -n "$tmp_path" && ! -d "$tmp_path" ]]
+}
+
+check_detect_unit() {
+  (
+    set -euo pipefail
+    # shellcheck source=lib/common.sh
+    source lib/common.sh
+    # shellcheck source=lib/detect.sh
+    source lib/detect.sh
+    local fx=""
+    make_tmpdir fx rf-detect-verify
+    mkdir -p "$fx/arch/etc" "$fx/arch/sys/class/dmi/id" \
+      "$fx/kali/etc" "$fx/kali/sys/class/dmi/id" \
+      "$fx/docker/sys/class/dmi/id"
+    printf 'ID=arch\n' >"$fx/arch/etc/os-release"
+    printf 'Standard PC (Q35)\n' >"$fx/arch/sys/class/dmi/id/product_name"
+    printf 'ID=kali\n' >"$fx/kali/etc/os-release"
+    printf 'VMware Virtual Platform\n' >"$fx/kali/sys/class/dmi/id/product_name"
+    touch "$fx/docker/.dockerenv"
+    printf 'VirtualBox\n' >"$fx/docker/sys/class/dmi/id/product_name"
+
+    [[ "$(RIGFORCE_DETECT_ROOT="$fx/arch" detect_distro)" == "arch" ]]
+    [[ "$(RIGFORCE_DETECT_ROOT="$fx/arch" detect_hypervisor)" == "kvm" ]]
+    [[ "$(RIGFORCE_DETECT_ROOT="$fx/kali" detect_distro)" == "kali" ]]
+    [[ "$(RIGFORCE_DETECT_ROOT="$fx/kali" detect_hypervisor)" == "vmware" ]]
+    [[ "$(RIGFORCE_DETECT_ROOT="$fx/docker" detect_distro)" == "kalighost" ]]
+    [[ "$(RIGFORCE_DETECT_ROOT="$fx/docker" detect_hypervisor)" == "virtualbox" ]]
+  )
+}
+
+check_ensure_file_synced_unit() {
+  (
+    set -euo pipefail
+    # shellcheck source=lib/common.sh
+    source lib/common.sh
+    local fx=""
+    make_tmpdir fx rf-file-sync
+    printf 'hello-v1\n' >"$fx/src.conf"
+
+    # First pass applies
+    ensure_file_synced "$fx/src.conf" "$fx/out/dst.conf" 0644 user >/dev/null
+    [[ "$APPLIED_COUNT" -eq 1 && "$SKIPPED_COUNT" -eq 0 ]]
+    cmp -s "$fx/src.conf" "$fx/out/dst.conf"
+
+    # Second pass skips with 0 rewrites (inode unchanged)
+    local inode_before inode_after second_out
+    inode_before="$(stat -c '%i' "$fx/out/dst.conf")"
+    second_out="$(ensure_file_synced "$fx/src.conf" "$fx/out/dst.conf" 0644 user)"
+    inode_after="$(stat -c '%i' "$fx/out/dst.conf")"
+    [[ "$second_out" == *"[SKIP]"* && "$inode_before" == "$inode_after" ]]
+    # Re-run in current shell to assert counters
+    ensure_file_synced "$fx/src.conf" "$fx/out/dst.conf" 0644 user >/dev/null
+    [[ "$APPLIED_COUNT" -eq 1 && "$SKIPPED_COUNT" -eq 1 ]]
+
+    # Changing source triggers atomic update
+    printf 'hello-v2\n' >"$fx/src.conf"
+    ensure_file_synced "$fx/src.conf" "$fx/out/dst.conf" 0644 user >/dev/null
+    [[ "$APPLIED_COUNT" -eq 2 && "$SKIPPED_COUNT" -eq 1 ]]
+    cmp -s "$fx/src.conf" "$fx/out/dst.conf"
+  )
+}
+
+check_ensure_dir_synced_unit() {
+  (
+    set -euo pipefail
+    # shellcheck source=lib/common.sh
+    source lib/common.sh
+    local fx=""
+    make_tmpdir fx rf-dir-sync
+    mkdir -p "$fx/src/sub"
+    printf 'a\n' >"$fx/src/a.txt"
+    printf 'b\n' >"$fx/src/sub/b.txt"
+
+    # First pass applies
+    ensure_dir_synced "$fx/src" "$fx/dst" user >/dev/null
+    [[ "$APPLIED_COUNT" -eq 1 && "$SKIPPED_COUNT" -eq 0 ]]
+
+    # Second pass skips with 0 rewrites
+    local inode_before inode_after out2
+    inode_before="$(stat -c '%i' "$fx/dst/a.txt")"
+    out2="$(ensure_dir_synced "$fx/src" "$fx/dst" user)"
+    inode_after="$(stat -c '%i' "$fx/dst/a.txt")"
+    [[ "$out2" == *"[SKIP]"* && "$inode_before" == "$inode_after" ]]
+    ensure_dir_synced "$fx/src" "$fx/dst" user >/dev/null
+    [[ "$APPLIED_COUNT" -eq 1 && "$SKIPPED_COUNT" -eq 1 ]]
+
+    # Modify source -> re-syncs cleanly
+    printf 'changed\n' >"$fx/src/a.txt"
+    ensure_dir_synced "$fx/src" "$fx/dst" user >/dev/null
+    [[ "$APPLIED_COUNT" -eq 2 && "$SKIPPED_COUNT" -eq 1 ]]
+    cmp -s "$fx/src/a.txt" "$fx/dst/a.txt"
+  )
+}
+
+check_ensure_line_in_file_unit() {
+  (
+    set -euo pipefail
+    # shellcheck source=lib/common.sh
+    source lib/common.sh
+    local fx=""
+    make_tmpdir fx rf-line-sync
+
+    ensure_line_in_file "GTK_THEME=Arc-Dark" "$fx/env" user >/dev/null
+    [[ "$APPLIED_COUNT" -eq 1 && "$SKIPPED_COUNT" -eq 0 ]]
+
+    local out2
+    out2="$(ensure_line_in_file "GTK_THEME=Arc-Dark" "$fx/env" user)"
+    [[ "$out2" == *"[SKIP]"* ]]
+    ensure_line_in_file "GTK_THEME=Arc-Dark" "$fx/env" user >/dev/null
+    [[ "$APPLIED_COUNT" -eq 1 && "$SKIPPED_COUNT" -eq 1 ]]
+    [[ "$(grep -Fxce 'GTK_THEME=Arc-Dark' "$fx/env")" -eq 1 ]]
+  )
+}
+
+check_ensure_packages_mock_unit() {
+  (
+    set -euo pipefail
+    # shellcheck source=lib/common.sh
+    source lib/common.sh
+    local fx=""
+    make_tmpdir fx rf-pkg-mock
+    mkdir -p "$fx/bin"
+
+    # Mock sudo (pass-through)
+    cat >"$fx/bin/sudo" <<'EOF'
+#!/usr/bin/env bash
+exec "$@"
+EOF
+
+    # Mock pacman: git and zsh are installed; nmap is missing
+    cat >"$fx/bin/pacman" <<EOF
+#!/usr/bin/env bash
+if [[ "\$1" == "-Q" ]]; then
+  case "\$2" in
+    git | zsh) exit 0 ;;
+    *) exit 1 ;;
+  esac
+fi
+printf '%s\n' "\$*" >> "${fx}/pacman.log"
+EOF
+
+    # Mock dpkg-query + apt-get: bat is installed; lsd is missing
+    cat >"$fx/bin/dpkg-query" <<'EOF'
+#!/usr/bin/env bash
+pkg="${!#}"
+if [[ "$pkg" == "bat" ]]; then
+  printf 'install ok installed\n'
+  exit 0
+fi
+exit 1
+EOF
+
+    cat >"$fx/bin/apt-get" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "${fx}/apt.log"
+EOF
+
+    chmod +x "$fx/bin/sudo" "$fx/bin/pacman" "$fx/bin/dpkg-query" "$fx/bin/apt-get"
+    PATH="${fx}/bin:${PATH}"
+
+    # Arch pacman: only missing 'nmap' should be passed
+    ensure_packages pacman git zsh nmap >/dev/null
+    [[ "$APPLIED_COUNT" -eq 1 && "$SKIPPED_COUNT" -eq 0 ]]
+    grep -q 'nmap' "$fx/pacman.log"
+    if grep -qE '\b(git|zsh)\b' "$fx/pacman.log"; then exit 1; fi
+
+    # Arch pacman: all installed -> skip without invoking pacman -S
+    : >"$fx/pacman.log"
+    ensure_packages pacman git zsh >/dev/null
+    [[ "$APPLIED_COUNT" -eq 1 && "$SKIPPED_COUNT" -eq 1 ]]
+    [[ ! -s "$fx/pacman.log" ]]
+
+    # Kali dpkg/apt-get: only missing 'lsd' should be passed
+    ensure_packages apt-get bat lsd >/dev/null
+    [[ "$APPLIED_COUNT" -eq 2 && "$SKIPPED_COUNT" -eq 1 ]]
+    grep -q 'lsd' "$fx/apt.log"
+    if grep -qE '\bbat\b' "$fx/apt.log"; then exit 1; fi
+
+    # Kali dpkg/apt-get: all installed -> skip without invoking apt-get
+    : >"$fx/apt.log"
+    ensure_packages apt-get bat >/dev/null
+    [[ "$APPLIED_COUNT" -eq 2 && "$SKIPPED_COUNT" -eq 2 ]]
+    [[ ! -s "$fx/apt.log" ]]
+  )
+}
+
+check_second_pass_zero_rewrites() {
+  (
+    set -euo pipefail
+    # shellcheck source=lib/common.sh
+    source lib/common.sh
+    local fx=""
+    make_tmpdir fx rf-pass2
+    export HOME="$fx/home"
+    mkdir -p "$HOME/.config/picom" "$HOME/.config/polybar" "$HOME/.config/bspwm"
+    cp configs/picom/picom.conf "$HOME/.config/picom/picom.conf"
+    cp configs/polybar/config.ini "$HOME/.config/polybar/config.ini"
+    cp configs/bspwm/bspwmrc "$HOME/.config/bspwm/bspwmrc"
+
+    # Pass 1 (live in isolated $HOME)
+    ensure_file_synced configs/shell/.zshrc "$HOME/.zshrc" 0644 user >/dev/null
+    ensure_file_synced configs/shell/.p10k.zsh "$HOME/.p10k.zsh" 0644 user >/dev/null
+    ensure_dir_synced configs/kitty "$HOME/.config/kitty" user >/dev/null
+    ensure_line_in_file "GTK_THEME=Arc-Dark" "$fx/env" user >/dev/null
+    DISPLAY="" configure_picom_backend >/dev/null 2>&1
+    enable_polybar_screenchange_reload >/dev/null
+    update_bspwmrc_guest_agent "spice-vdagent" >/dev/null
+    [[ "$APPLIED_COUNT" -ge 5 ]]
+
+    # Pass 2 (strict idempotency check in dry-run + live: 0 applied, all skipped)
+    APPLIED_COUNT=0
+    SKIPPED_COUNT=0
+    RIGFORCE_DRY_RUN=1
+    local pass2_out=""
+    pass2_out="$(
+      ensure_file_synced configs/shell/.zshrc "$HOME/.zshrc" 0644 user
+      ensure_file_synced configs/shell/.p10k.zsh "$HOME/.p10k.zsh" 0644 user
+      ensure_dir_synced configs/kitty "$HOME/.config/kitty" user
+      ensure_line_in_file "GTK_THEME=Arc-Dark" "$fx/env" user
+      DISPLAY="" configure_picom_backend
+      enable_polybar_screenchange_reload
+      update_bspwmrc_guest_agent "spice-vdagent"
+    )"
+    [[ "$pass2_out" == *"[SKIP]"* && "$pass2_out" != *"[DRY-RUN]"* ]]
+
+    # Verify counters directly in current shell on Pass 2
+    ensure_file_synced configs/shell/.zshrc "$HOME/.zshrc" 0644 user >/dev/null
+    ensure_file_synced configs/shell/.p10k.zsh "$HOME/.p10k.zsh" 0644 user >/dev/null
+    ensure_dir_synced configs/kitty "$HOME/.config/kitty" user >/dev/null
+    ensure_line_in_file "GTK_THEME=Arc-Dark" "$fx/env" user >/dev/null
+    DISPLAY="" configure_picom_backend >/dev/null
+    enable_polybar_screenchange_reload >/dev/null
+    update_bspwmrc_guest_agent "spice-vdagent" >/dev/null
+    [[ "$APPLIED_COUNT" -eq 0 && "$SKIPPED_COUNT" -eq 7 ]]
+  )
+}
+
+main() {
+  cd -- "$ROOT_DIR"
+
+  local -a bash_scripts=(
+    rigforce.sh
+    tests/verify.sh
+    lib/*.sh
+    distros/*.sh
+    hypervisors/*.sh
+    configs/polybar/launch.sh
+    configs/rofi/bin/launcher
+    configs/rofi/bin/powermenu
+    configs/rofi/bin/runner
+    configs/rofi/bin/screenshot
+  )
+
+  local -a sh_scripts=(
+    configs/bspwm/bspwmrc
+    configs/bspwm/scripts/ethernet_status.sh
+    configs/bspwm/scripts/target_to_hack.sh
+    configs/bspwm/scripts/vpn_status.sh
+  )
+
+  local -a zsh_scripts=(
+    configs/shell/.zshrc
+    configs/shell/.p10k.zsh
+  )
+
+  printf '=== 1. Syntax checks ===\n'
+  local s
+  for s in "${bash_scripts[@]}"; do
+    run_check "bash -n ${s}" bash -n "$s"
+  done
+  for s in "${sh_scripts[@]}"; do
+    run_check "sh -n ${s}" sh -n "$s"
+  done
+  if command -v zsh >/dev/null 2>&1; then
+    for s in "${zsh_scripts[@]}"; do
+      run_check "zsh -n ${s}" zsh -n "$s"
+    done
+  else
+    printf '[SKIP] zsh not installed; skipping zsh -n\n'
+  fi
+
+  printf '\n=== 2. Static analysis (shellcheck) ===\n'
+  if command -v shellcheck >/dev/null 2>&1; then
+    run_check "shellcheck -s bash -x (RigForce + bash configs)" \
+      shellcheck -s bash -x "${bash_scripts[@]}"
+    run_check "shellcheck -s sh (POSIX configs)" \
+      shellcheck -s sh "${sh_scripts[@]}"
+  else
+    fail "shellcheck is not installed"
+  fi
+
+  printf '\n=== 3. Structural & regression checks ===\n'
+  run_check "No legacy postInstall.sh or duplicate shell dirs" check_no_legacy_duplicates
+  run_check "No super + p collision in sxhkdrc" check_sxhkd_super_p
+  run_check "Burp Suite uses PATH (burpsuite) in sxhkdrc" check_sxhkd_burp
+  run_check "powermenu has no mpc or undefined DIR" check_powermenu_clean
+  run_check "polybar config enables screenchange-reload and has no font-3" check_polybar_config
+  run_check "polybar modules.ini uses 6 workspaces and 24h time without %p" check_polybar_modules
+  run_check "No QT_STYLE_OVERRIDE=kvantum in RigForce" check_no_kvantum_override
+  run_check "Visual profile configs preserved (arch, kali, kalighost)" check_visual_profiles
+  run_check "configs/polybar/.gitkeep is non-executable (0644)" check_gitkeep_mode
+
+  printf '\n=== 4. CLI --help & --dry-run matrix ===\n'
+  run_check "./rigforce.sh --help" bash -c './rigforce.sh --help >/dev/null'
+
+  local pair distro hv
+  for pair in "arch:kvm" "kali:vmware" "kalighost:bare" "arch:virtualbox"; do
+    distro="${pair%%:*}"
+    hv="${pair##*:}"
+    run_check "./rigforce.sh --distro ${distro} --hypervisor ${hv} --dry-run (with summary)" \
+      bash -c "./rigforce.sh --distro '${distro}' --hypervisor '${hv}' --dry-run | grep -q 'dry-run summary'"
+  done
+
+  run_check "Reject invalid --distro" \
+    bash -c '! ./rigforce.sh --distro invalid --hypervisor kvm --dry-run >/dev/null 2>&1'
+
+  printf '\n=== 5. Unit & strict-idempotency checks ===\n'
+  run_check "make_tmpdir cleanup & install_dir_clean idempotency" check_common_unit
+  run_check "detect_distro & detect_hypervisor matrix" check_detect_unit
+  run_check "ensure_file_synced (apply -> skip 0 rewrites -> update)" check_ensure_file_synced_unit
+  run_check "ensure_dir_synced (apply -> skip 0 rewrites -> update)" check_ensure_dir_synced_unit
+  run_check "ensure_line_in_file (apply -> skip, no duplicates)" check_ensure_line_in_file_unit
+  run_check "ensure_packages mock (pacman + dpkg-query filtering & skip)" check_ensure_packages_mock_unit
+  run_check "Second-pass strict idempotency ([SKIP] & 0 rewrites)" check_second_pass_zero_rewrites
+
+  printf '\nSummary: %d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"
+  [[ "$FAIL_COUNT" -eq 0 ]]
+}
+
+main "$@"

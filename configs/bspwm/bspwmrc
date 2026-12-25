@@ -1,4 +1,4 @@
-#! /bin/sh
+#!/bin/sh
 
 export _JAVA_AWT_WM_NONREPARENTING=1
 
@@ -9,7 +9,8 @@ PANTALLA=$(xrandr | awk '/ connected/{print $1; exit}')
 # Configuración del Entorno (bspc)
 # ==========================================
 
-bspc monitor $(bspc query -M | head -n 1) -d 1 2 3 4 5 6
+PRIMARY_MONITOR=$(bspc query -M | head -n 1)
+[ -n "$PRIMARY_MONITOR" ] && bspc monitor "$PRIMARY_MONITOR" -d 1 2 3 4 5 6
 
 # Gestión de monitores (clave para redimensionado dinámico SPICE/VirtIO)
 bspc config remove_disabled_monitors true
@@ -40,6 +41,11 @@ bspc rule -a Screenkey manage=off
 # Gestor de atajos de teclado (POSIX sh evita invocar zsh en cada atajo)
 pgrep -x sxhkd >/dev/null || SXHKD_SHELL=/bin/sh sxhkd &
 
+# Notificaciones (dunst)
+if command -v dunst >/dev/null 2>&1; then
+  pgrep -x dunst >/dev/null || dunst &
+fi
+
 # Portapapeles y resolución de la Máquina Virtual (KVM/SPICE)
 pgrep -x spice-vdagent >/dev/null || spice-vdagent &
 
@@ -47,14 +53,22 @@ pgrep -x spice-vdagent >/dev/null || spice-vdagent &
 pgrep -x picom >/dev/null || picom &
 
 # Barra de estado (Asegúrate de que launch.sh tenga un "killall -q polybar" adentro)
-$HOME/.config/polybar/launch.sh &
+"$HOME/.config/polybar/launch.sh" &
 
 # ==========================================
 # Ajustes rápidos de una sola ejecución
 # ==========================================
 
-# Fondo de pantalla (feh es más liviano que nitrogen en VM)
-feh --no-fehbg --bg-fill "$HOME/Pictures/wallpapers/wallpaperHackArch.jpg" &
+# Fondo de pantalla (respeta XDG PICTURES con fallback a $HOME/Pictures)
+PICTURES_DIR="$(xdg-user-dir PICTURES 2>/dev/null || true)"
+if [ -z "$PICTURES_DIR" ] || [ "$PICTURES_DIR" = "$HOME" ]; then
+  PICTURES_DIR="$HOME/Pictures"
+fi
+WALLPAPER="$PICTURES_DIR/wallpapers/wallpaperHackArch.jpg"
+if [ ! -f "$WALLPAPER" ]; then
+  WALLPAPER="$HOME/Pictures/wallpapers/wallpaperHackArch.jpg"
+fi
+[ -f "$WALLPAPER" ] && feh --no-fehbg --bg-fill "$WALLPAPER" &
 
 # Compatibilidad para Java (pantallas grises)
 wmname LG3D &
