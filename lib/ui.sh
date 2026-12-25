@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
-# RigForce — Terminal UI (Ayu Dark crown banner & interactive cursor selector)
+# RigForce — Terminal UI (Ayu Dark sticky crown banner & interactive cursor selector)
 
 if [[ -n "${_RIGFORCE_UI_LOADED:-}" ]]; then
   return 0
 fi
 readonly _RIGFORCE_UI_LOADED=1
+
+# Sticky banner / scroll-region state
+_UI_PINNED=0
+_UI_BANNER_SUBTITLE=""
+_UI_BODY_TOP=1
+_UI_BODY_HEIGHT=0
+_UI_BODY_LINE=0
 
 # Ayu Dark ANSI palette
 if [[ -t 1 ]]; then
@@ -38,6 +45,17 @@ else
   _UI_MUTED=""
 fi
 
+_ui_term_lines() {
+  local lines=""
+  if command -v tput >/dev/null 2>&1; then
+    lines="$(tput lines 2>/dev/null || true)"
+  fi
+  if [[ ! "$lines" =~ ^[0-9]+$ || "$lines" -le 0 ]]; then
+    lines="${LINES:-24}"
+  fi
+  printf '%s' "$lines"
+}
+
 ui_banner() {
   local subtitle="${1:-Modular Pentest & Desktop Environment}"
 
@@ -63,6 +81,91 @@ EOF
   printf '%s' "${_UI_RESET}"
   printf '  %s%s%s\n' "${_UI_MUTED}" "────────────────────────────────────────────" "${_UI_RESET}"
   printf '  %s%s%s\n\n' "${_UI_ORANGE}" "${subtitle}" "${_UI_RESET}"
+}
+
+_ui_apply_pinned_layout() {
+  local term_lines banner_lines
+  term_lines="$(_ui_term_lines)"
+  banner_lines="$(ui_banner "$_UI_BANNER_SUBTITLE" | wc -l)"
+
+  # Need at least 6 rows below the banner; otherwise fall back to normal output.
+  if ((term_lines < banner_lines + 6)); then
+    _UI_PINNED=0
+    _UI_BODY_TOP=1
+    _UI_BODY_HEIGHT=0
+    _UI_BODY_LINE=0
+    printf '\033[r\033[2J\033[H'
+    ui_banner "$_UI_BANNER_SUBTITLE"
+    return 0
+  fi
+
+  _UI_PINNED=1
+  _UI_BODY_TOP=$((banner_lines + 1))
+  _UI_BODY_HEIGHT=$((term_lines - banner_lines))
+  _UI_BODY_LINE=0
+
+  # Reset any prior scroll region, clear screen, render sticky banner, lock DECSTBM below it.
+  printf '\033[r\033[2J\033[H'
+  ui_banner "$_UI_BANNER_SUBTITLE"
+  printf '\033[%d;%dr\033[%d;1H' "$_UI_BODY_TOP" "$term_lines" "$_UI_BODY_TOP"
+}
+
+_ui_handle_resize() {
+  if [[ "$_UI_PINNED" -eq 1 && -t 1 ]]; then
+    _ui_apply_pinned_layout
+  fi
+}
+
+# Clears the screen and pins the RigForce banner at the top of the terminal (TTY only).
+ui_banner_init() {
+  _UI_BANNER_SUBTITLE="${1:-Modular Pentest & Desktop Environment}"
+
+  if [[ ! -t 1 ]]; then
+    _UI_PINNED=0
+    ui_banner "$_UI_BANNER_SUBTITLE"
+    return 0
+  fi
+
+  _ui_apply_pinned_layout
+  trap '_ui_handle_resize' WINCH
+}
+
+# Clears ONLY the body area below the pinned banner, keeping the crown intact at the top.
+ui_clear_body() {
+  if [[ "$_UI_PINNED" -ne 1 ]]; then
+    return 0
+  fi
+  _UI_BODY_LINE=0
+  if [[ -t 1 ]]; then
+    printf '\033[%d;1H\033[J' "$_UI_BODY_TOP"
+  fi
+}
+
+# Tracks body line usage and clears below the banner right before the lower region would scroll.
+ui_before_output() {
+  local needed="${1:-1}"
+  if [[ "$_UI_PINNED" -ne 1 || "$_UI_BODY_HEIGHT" -le 0 ]]; then
+    return 0
+  fi
+
+  if ((_UI_BODY_LINE + needed >= _UI_BODY_HEIGHT)); then
+    ui_clear_body
+  fi
+  _UI_BODY_LINE=$((_UI_BODY_LINE + needed))
+}
+
+# Restores the full terminal scroll region and cursor cleanly on exit or interrupt.
+ui_banner_teardown() {
+  if [[ "$_UI_PINNED" -ne 1 ]]; then
+    return 0
+  fi
+  _UI_PINNED=0
+  if [[ -t 1 ]]; then
+    local term_lines
+    term_lines="$(_ui_term_lines)"
+    printf '\033[r\033[%d;1H\n' "$term_lines"
+    _ui_cursor_show
+  fi
 }
 
 _ui_cursor_hide() {
@@ -117,6 +220,9 @@ ui_select() {
     fi
     return 1
   fi
+
+  # Ensure enough rows remain under the sticky banner so cursor-up redraw never clips.
+  ui_before_output $((_ui_count + 3))
 
   local _ui_selected=0
   local _ui_key=""

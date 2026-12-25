@@ -1,72 +1,134 @@
+![RigForce Banner](assets/banner.jpeg)
+
 # RigForce
 
-Instalador modular e idempotente para entornos de pentesting y escritorio (`bspwm` + `polybar` + `picom` + `kitty` + `rofi` + `zsh`) sobre **Arch Linux**, **Kali Linux** y contenedores **KaliGhost**, con soporte para **KVM/QEMU**, **VMware**, **VirtualBox** y **bare-metal** desde una única rama principal.
+![Bash](https://img.shields.io/badge/Shell-Bash-4EAA25?logo=gnubash&logoColor=white)
+![ShellCheck](https://img.shields.io/badge/Lint-ShellCheck%200%20warnings-39BAE6?logo=gnu&logoColor=white)
+![Idempotent](https://img.shields.io/badge/Design-Strict%20Idempotent-AAD94C)
+![Distros](https://img.shields.io/badge/Distros-Arch%20%7C%20Kali%20%7C%20KaliGhost-FFB454)
 
-## Inicio rápido
+**Framework modular e idempotente para provisionar entornos de pentesting y escritorio desde una única rama `main`.**
 
-```bash
-# Modo interactivo (detecta distro e hipervisor automáticamente)
-./rigforce.sh
+**RigForce** unifica la instalación y configuración de tu entorno de trabajo (`bspwm` + `polybar` + `picom` + `kitty` + `rofi` + `zsh` + herramientas ofensivas) para **Arch Linux**, **Kali Linux** y contenedores **KaliGhost**, adaptándose automáticamente al hipervisor o host físico (**KVM/QEMU**, **VMware**, **VirtualBox** o **bare-metal**) sin duplicar ramas ni sobrescribir configuraciones ya aplicadas.
 
-# Simulación sin modificar el sistema
-./rigforce.sh --distro arch --hypervisor kvm --dry-run
+## Características clave
 
-# Ejecución no interactiva
-./rigforce.sh --distro kali --hypervisor vmware --yes
-```
-
-## Arquitectura modular
-
-| Ruta | Responsabilidad |
-| :--- | :--- |
-| `rigforce.sh` | Entrypoint principal: parseo CLI, detección automática, selector interactivo y orquestación (`distro` → `hypervisor` → `shell`). |
-| `lib/common.sh` | Helpers con `set -euo pipefail`: logging, `--dry-run`, `require_non_root`, `make_tmpdir` con limpieza `EXIT`, `install_dir_clean`, `ensure_root_config`, fuentes Nerd Fonts y `zsh-sudo` atómico. |
-| `lib/ui.sh` | Banner ASCII de RigForce y selector interactivo `ui_select` con cursores (fallback numerado fuera de TTY). |
-| `lib/detect.sh` | Autodetección de distro/entorno (`arch`, `kali`, `kalighost`) e hipervisor (`kvm`, `vmware`, `virtualbox`, `bare`). |
-| `distros/` | Módulos por perfil (`arch.sh`, `kali.sh`, `kalighost.sh`), cada uno con `distro_install_base` y `distro_configure_shell`. |
-| `hypervisors/` | Módulos de guest additions y ajustes gráficos (`kvm.sh`, `vmware.sh`, `virtualbox.sh`, `bare.sh`) vía `hypervisor_setup`. |
-| `configs/` | Configuraciones de escritorio (`bspwm`, `sxhkd`, `polybar`, `picom`, `kitty`, `rofi`, `wallpapers`), shell unificada (`configs/shell/{.zshrc,.p10k.zsh}`) y perfiles visuales de Kitty (`configs/profiles/{kali,kalighost}/kitty/`). |
-| `tests/verify.sh` | Suite de validación: `bash -n`, `sh -n`, `zsh -n`, `shellcheck`, chequeos estructurales y matriz `--dry-run`. |
-
-## Opciones CLI
-
-| Flag | Descripción |
-| :--- | :--- |
-| `--distro <arch\|kali\|kalighost>` | Selecciona el perfil de distribución/entorno. |
-| `--hypervisor <kvm\|vmware\|virtualbox\|bare>` | Selecciona el módulo de hipervisor o host físico. |
-| `--dry-run` | Simula e imprime las operaciones sin alterar el sistema. |
-| `-y`, `--yes` | Omite las confirmaciones interactivas. |
-| `--allow-root` | Permite ejecución como `root` dentro de contenedores `kalighost` (equivale a `RIGFORCE_ALLOW_ROOT=1`). |
-| `-h`, `--help` | Muestra la ayuda completa y variables de entorno soportadas. |
+- **Autodetección de entorno (`lib/detect.sh`)**: identifica automáticamente la distro/entorno (`arch`, `kali`, `kalighost`) y el hipervisor (`kvm`, `vmware`, `virtualbox`, `bare`) usando `systemd-detect-virt`, DMI sysfs y marcadores de contenedor.
+- **Interfaz TUI + CLI no interactiva (`lib/ui.sh`)**: banner ASCII de la corona de **RigForce** fijado en la parte superior mediante región de scroll VT100 (con auto-limpieza de la zona inferior antes de hacer scroll), menú `ui_select` navegable con cursores (`↑`/`↓`, `j`/`k`) y degradación limpia fuera de TTY.
+- **Idempotencia estricta (`lib/common.sh`)**: cada recurso pasa por helpers centralizados (`ensure_packages`, `ensure_service_enabled`, `ensure_user_in_group`, `ensure_file_synced`, `ensure_dir_synced`, `ensure_line_in_file`, `ensure_default_shell`). Si ya está aplicado, registra `[SKIP]` sin reescribir nada y entrega un resumen final (`applied` / `skipped`).
+- **Modo `--dry-run` seguro**: ejecuta las verificaciones de solo lectura para mostrar exactamente qué se omitiría (`[SKIP]`) y qué se aplicaría (`[DRY-RUN]`), sin modificar el sistema ni pedir `sudo`.
+- **Preservación visual exacta por perfil**: mantiene intactas las paletas, fuentes, opacidades y estilos originales de `arch` (`backup/arch`), `kali` (`backup/main`) y `kalighost` (`backup/docker`).
 
 ## Matriz de soporte
 
-| Distro / Entorno | Stack instalado | Hipervisores soportados | Perfil visual preservado |
-| :--- | :--- | :--- | :--- |
-| `arch` | `pacman` + `[multilib]` + BlackArch (SHA-256) + `yay` (en temp dir) + escritorio `bspwm` | `kvm`, `vmware`, `virtualbox`, `bare` | Diseño exacto de `backup/arch` |
-| `kali` | `apt-get` + escritorio `bspwm` + detección dinámica `batcat`/`bat` | `kvm`, `vmware`, `virtualbox`, `bare` | Diseño exacto de `backup/main` |
-| `kalighost` | Perfil headless para contenedores (CLI + `zsh` unificado + `kitty` opcional, sin WM) | `bare` (y no-op seguro en otros) | Diseño exacto de `backup/docker` |
+| Distro / Entorno | `kvm` | `vmware` | `virtualbox` | `bare` | Alcance |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **`arch`** | ✅ SPICE + VirtIO + drop-in systemd | ✅ `open-vm-tools` | ✅ `virtualbox-guest-utils` | ✅ No-op | `pacman` + `[multilib]` + BlackArch (SHA-256) + `yay` en temp dir + escritorio `bspwm` + shell unificada |
+| **`kali`** | ✅ SPICE + VirtIO | ✅ `open-vm-tools-desktop` | ✅ `virtualbox-guest-x11` | ✅ No-op | `apt-get` + escritorio `bspwm` + detección dinámica `batcat`/`bat` + perfil visual Kali |
+| **`kalighost`** | ➖ Headless (omite guest GUI) | ➖ Headless (omite guest GUI) | ➖ Headless (omite guest GUI) | ✅ Nativo | Contenedor CLI + `zsh` unificada + `kitty` opcional + detección `/dev/dri` (sin WM) |
 
-## Atajos principales actualizados
+## Arquitectura del repositorio
 
-- `super + d`: lanzador `rofi -show drun`
-- `super + shift + p`: menú de energía (`rofi/bin/powermenu`, separado de `super + p` que enfoca `@parent` en `bspwm`)
-- `super + shift + b`: `burpsuite` (vía `$PATH`)
-- `super + shift + s`: `flameshot gui`
+```text
+.
+├── assets/
+│   └── banner.jpeg            # Banner principal del proyecto
+├── rigforce.sh                # Entrypoint ejecutable (TUI + CLI + orquestación)
+├── lib/
+│   ├── common.sh              # Logging, dry-run, make_tmpdir y helpers ensure_*
+│   ├── detect.sh              # Detección de distro/contenedor e hipervisor
+│   └── ui.sh                  # Banner fijo VT100 y selector ui_select con cursores
+├── distros/
+│   ├── arch.sh                # Módulo Arch Linux ([multilib], BlackArch, yay)
+│   ├── kali.sh                # Módulo Kali Linux (apt-get, desktop)
+│   └── kalighost.sh           # Módulo KaliGhost / Docker (headless)
+├── hypervisors/
+│   ├── kvm.sh                 # Guest additions SPICE/VirtIO + picom/polybar/bspwmrc
+│   ├── vmware.sh              # open-vm-tools + integración gráfica
+│   ├── virtualbox.sh          # Guest additions VirtualBox + integración gráfica
+│   └── bare.sh                # No-op limpio para metal físico
+├── configs/
+│   ├── bspwm/                 # bspwmrc y scripts de estado (ethernet, vpn, target)
+│   ├── kitty/                 # Perfil Kitty base (Arch)
+│   ├── picom/                 # Compositor (auto-detección glx/xrender)
+│   ├── polybar/               # Barra de estado, módulos y launch.sh con timeout
+│   ├── profiles/              # Perfiles visuales exactos de Kitty (kali, kalighost)
+│   ├── rofi/                  # Menús (powermenu, runner, launcher, screenshot) y tema
+│   ├── shell/                 # .zshrc y .p10k.zsh unificados (usuario y root)
+│   ├── sxhkd/                 # Atajos de teclado
+│   └── wallpapers/            # Fondos de pantalla
+└── tests/
+    └── verify.sh              # Suite de verificación integral
+```
 
-## Verificación
+## Uso y flags CLI
+
+### Ejecución interactiva
+
+```bash
+./rigforce.sh
+```
+
+Detecta automáticamente la distro y el hipervisor, muestra el banner fijo y permite confirmar o elegir ambos perfiles con cursores.
+
+### Opciones disponibles
+
+| Flag | Descripción |
+| :--- | :--- |
+| `--distro <arch\|kali\|kalighost>` | Define el perfil de distro/entorno objetivo. |
+| `--hypervisor <kvm\|vmware\|virtualbox\|bare>` | Define el módulo de hipervisor o host físico. |
+| `--dry-run` | Simula la ejecución (corre checks de solo lectura y muestra `[SKIP]` / `[DRY-RUN]`). |
+| `-y`, `--yes` | Omite la confirmación interactiva antes de aplicar cambios. |
+| `--allow-root` | Permite correr como `root` dentro de contenedores `kalighost` (equivale a `RIGFORCE_ALLOW_ROOT=1`). |
+| `-h`, `--help` | Muestra la ayuda completa y variables de entorno soportadas. |
+
+### Ejemplos concretos
+
+```bash
+# Simulación segura antes de aplicar cambios (Arch + KVM)
+./rigforce.sh --distro arch --hypervisor kvm --dry-run
+
+# Instalación completa en Arch Linux sobre KVM/QEMU
+./rigforce.sh --distro arch --hypervisor kvm --yes
+
+# Instalación completa en Kali Linux sobre VMware
+./rigforce.sh --distro kali --hypervisor vmware --yes
+
+# Provisionamiento headless en contenedor KaliGhost (Docker como root)
+./rigforce.sh --distro kalighost --hypervisor bare --allow-root --yes
+```
+
+## Atajos clave y cambios funcionales importantes
+
+| Atajo / Ajuste | Comportamiento actual | Motivo del cambio |
+| :--- | :--- | :--- |
+| `super + shift + p` | Abre `rofi/bin/powermenu` | Resuelve la colisión previa con `super + p` (`bspc node -f @parent`). |
+| `super + p` | Enfoca el nodo padre (`bspc node -f @parent`) | Mantiene la navegación nativa de `bspwm` sin conflicto. |
+| `super + shift + b` | Ejecuta `burpsuite` vía `$PATH` | Elimina la ruta hardcodeada a `/opt/Burpsuite-Professional/burpsuitepro`. |
+| `powermenu` (Suspender) | Lanza `i3lock-fancy &` en segundo plano antes de `systemctl suspend` | Evita que el bloqueo impida suspender; se retiró la llamada a `mpc` no instalado. |
+| `polybar` | `screenchange-reload = true`, 6 workspaces y reloj 24h (`%H:%M`) | Compatible con redimensionado dinámico SPICE y alineado con `bspwmrc`. |
+| `vpn_status.sh` / `ethernet_status.sh` | Detección dinámica `tun*`/`wg*` y fallback sin ruta a `8.8.8.8` | Funciona con OpenVPN, WireGuard y redes de laboratorio aisladas. |
+
+## Pruebas y verificación
 
 ```bash
 ./tests/verify.sh
 ```
 
-Valida sintaxis (`bash -n`, `sh -n`, `zsh -n`), `shellcheck` en 0 errores/warnings sobre todos los scripts del repositorio, invariantes de configuración, pruebas unitarias de `lib/` y la matriz `--dry-run`.
+La suite ejecuta automáticamente:
+1. Validación de sintaxis (`bash -n`, `sh -n`, `zsh -n`) sobre todos los scripts de **RigForce** y `configs/`.
+2. Análisis estático con `shellcheck` en **0 errores y 0 warnings**.
+3. Chequeos estructurales y de preservación visual de perfiles.
+4. Matriz CLI `--help` y `--dry-run` (`arch+kvm`, `kali+vmware`, `kalighost+bare`, `arch+virtualbox`).
+5. Pruebas unitarias de `lib/common.sh`, `lib/detect.sh`, `lib/ui.sh` (banner fijo) e idempotencia estricta (mocks de `pacman`/`dpkg-query` y segunda pasada con `[SKIP]` y `0` reescrituras).
 
-## Respaldos heredados (`backup/*`)
+## Respaldo de ramas anteriores (`backup/*`)
 
-Las puntas históricas previas a la consolidación en RigForce se conservan mediante tags anotados en Git:
+Antes de consolidar el repositorio en la arquitectura modular de **RigForce**, se crearon tags anotados en Git sobre las puntas históricas de cada rama para conservar un punto de recuperación completo:
 
-- `backup/main`: versión anterior de Kali + VMware
-- `backup/arch`: versión anterior de Arch + KVM-QEMU
-- `backup/config-kvm`: port anterior de Kali + KVM-QEMU
-- `backup/docker`: versión anterior headless para Docker
+| Tag | Referencia original |
+| :--- | :--- |
+| `backup/main` | Punta histórica de Kali + VMware (`main`) |
+| `backup/arch` | Punta histórica de Arch + KVM-QEMU (`arch`) |
+| `backup/config-kvm` | Punta histórica de Kali + KVM-QEMU (`origin/config-kvm`) |
+| `backup/docker` | Punta histórica headless para Docker (`origin/docker`) |

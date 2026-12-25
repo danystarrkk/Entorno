@@ -191,7 +191,8 @@ main() {
   if is_dry_run; then
     mode_label="Dry-Run Simulation (no system changes)"
   fi
-  ui_banner "RigForce Installer — ${mode_label}"
+  _rigforce_ensure_exit_trap
+  ui_banner_init "RigForce Installer — ${mode_label}"
 
   # Auto-detect when either target was omitted
   if [[ -z "$arg_distro" || -z "$arg_hypervisor" ]]; then
@@ -258,6 +259,7 @@ main() {
   source "$hypervisor_module"
 
   _start_sudo_keepalive
+  ui_clear_body
 
   log_info "Step 1/3: Running distro base setup (${RIGFORCE_DISTRO})..."
   distro_install_base

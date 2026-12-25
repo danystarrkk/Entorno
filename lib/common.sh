@@ -41,24 +41,35 @@ else
   _RF_C_SKIP=""
 fi
 
+_rf_ui_guard() {
+  if declare -F ui_before_output >/dev/null 2>&1; then
+    ui_before_output "${1:-1}"
+  fi
+}
+
 log_info() {
+  _rf_ui_guard 1
   printf '%s%s[*]%s %s\n' "${_RF_C_BOLD}" "${_RF_C_INFO}" "${_RF_C_RESET}" "$*"
 }
 
 log_ok() {
+  _rf_ui_guard 1
   printf '%s%s[+]%s %s\n' "${_RF_C_BOLD}" "${_RF_C_OK}" "${_RF_C_RESET}" "$*"
 }
 
 log_warn() {
+  _rf_ui_guard 1
   printf '%s%s[!]%s %s\n' "${_RF_C_BOLD}" "${_RF_C_WARN}" "${_RF_C_RESET}" "$*" >&2
 }
 
 log_err() {
+  _rf_ui_guard 1
   printf '%s%s[x]%s %s\n' "${_RF_C_BOLD}" "${_RF_C_ERR}" "${_RF_C_RESET}" "$*" >&2
 }
 
 log_skip() {
   SKIPPED_COUNT=$((SKIPPED_COUNT + 1))
+  _rf_ui_guard 1
   printf '%s%s[SKIP]%s %s\n' "${_RF_C_BOLD}" "${_RF_C_SKIP}" "${_RF_C_RESET}" "$*"
 }
 
@@ -67,6 +78,7 @@ record_applied() {
 }
 
 print_summary() {
+  _rf_ui_guard 2
   printf '\n'
   if is_dry_run; then
     log_ok "RigForce dry-run summary — would apply: ${APPLIED_COUNT}, skipped: ${SKIPPED_COUNT} (no changes made)."
@@ -117,6 +129,9 @@ _RIGFORCE_EXIT_TRAP_SET=0
 
 _rigforce_on_exit() {
   local pid dir
+  if declare -F ui_banner_teardown >/dev/null 2>&1; then
+    ui_banner_teardown
+  fi
   for pid in "${_RIGFORCE_CLEANUP_PIDS[@]}"; do
     if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null || true

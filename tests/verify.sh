@@ -279,6 +279,7 @@ check_second_pass_zero_rewrites() {
     source lib/common.sh
     local fx=""
     make_tmpdir fx rf-pass2
+    # shellcheck disable=SC2030
     export HOME="$fx/home"
     mkdir -p "$HOME/.config/picom" "$HOME/.config/polybar" "$HOME/.config/bspwm"
     cp configs/picom/picom.conf "$HOME/.config/picom/picom.conf"
@@ -320,6 +321,40 @@ check_second_pass_zero_rewrites() {
     enable_polybar_screenchange_reload >/dev/null
     update_bspwmrc_guest_agent "spice-vdagent" >/dev/null
     [[ "$APPLIED_COUNT" -eq 0 && "$SKIPPED_COUNT" -eq 7 ]]
+  )
+}
+
+check_sticky_banner_unit() {
+  (
+    set -euo pipefail
+    # shellcheck source=lib/common.sh
+    source lib/common.sh
+    # shellcheck source=lib/ui.sh
+    source lib/ui.sh
+
+    # Non-TTY init must not pin or emit DECSTBM escape sequences
+    local out
+    out="$(ui_banner_init "Unit Test")"
+    [[ "$out" == *"Unit Test"* && "$out" != *$'\033['*r* ]]
+
+    # Simulated pinned state: verify auto-clear triggers right before scrolling
+    _UI_PINNED=1
+    _UI_BODY_TOP=17
+    _UI_BODY_HEIGHT=5
+    _UI_BODY_LINE=0
+
+    ui_before_output 1
+    [[ "$_UI_BODY_LINE" -eq 1 ]]
+    ui_before_output 2
+    [[ "$_UI_BODY_LINE" -eq 3 ]]
+    ui_before_output 1
+    [[ "$_UI_BODY_LINE" -eq 4 ]]
+    # Next line would reach _UI_BODY_HEIGHT (5) -> triggers ui_clear_body and resets to 1
+    ui_before_output 1
+    [[ "$_UI_BODY_LINE" -eq 1 ]]
+
+    ui_banner_teardown
+    [[ "$_UI_PINNED" -eq 0 ]]
   )
 }
 
@@ -410,6 +445,7 @@ main() {
   run_check "ensure_line_in_file (apply -> skip, no duplicates)" check_ensure_line_in_file_unit
   run_check "ensure_packages mock (pacman + dpkg-query filtering & skip)" check_ensure_packages_mock_unit
   run_check "Second-pass strict idempotency ([SKIP] & 0 rewrites)" check_second_pass_zero_rewrites
+  run_check "Sticky banner (non-TTY safe + auto-clear before scroll + teardown)" check_sticky_banner_unit
 
   printf '\nSummary: %d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"
   [[ "$FAIL_COUNT" -eq 0 ]]
