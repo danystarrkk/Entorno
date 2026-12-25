@@ -244,6 +244,7 @@ printf '%s\n' "\$*" >> "${fx}/apt.log"
 EOF
 
     chmod +x "$fx/bin/sudo" "$fx/bin/pacman" "$fx/bin/dpkg-query" "$fx/bin/apt-get"
+    # shellcheck disable=SC2030
     PATH="${fx}/bin:${PATH}"
 
     # Arch pacman: only missing 'nmap' should be passed
@@ -402,6 +403,226 @@ check_kalighost_full_profile_dry_run() {
   )
 }
 
+check_kalighost_shell_parity_dry_run() {
+  (
+    set -euo pipefail
+    # shellcheck source=lib/common.sh
+    source lib/common.sh
+    local fx=""
+    make_tmpdir fx rf-kalighost-shell
+    mkdir -p "$fx/home" "$fx/bin"
+
+    # Mock getent so default shell reports /bin/bash and ensure_default_shell must plan chsh -> zsh
+    cat >"$fx/bin/getent" <<EOF
+#!/usr/bin/env bash
+if [[ "\$1" == "passwd" ]]; then
+  printf '%s:x:1000:1000::%s:/bin/bash\n' "\$2" "${fx}/home"
+  exit 0
+fi
+exec /usr/bin/getent "\$@"
+EOF
+    # Mock dpkg-query so apt packages report as missing (deterministic dry-run package assertions)
+    cat >"$fx/bin/dpkg-query" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+    chmod +x "$fx/bin/getent" "$fx/bin/dpkg-query"
+
+    # shellcheck disable=SC2031
+    local test_path="${fx}/bin:${PATH}"
+
+    local mode out
+    for mode in "default" "allow-root"; do
+      local -a extra_args=()
+      if [[ "$mode" == "allow-root" ]]; then
+        extra_args=(--allow-root)
+      fi
+
+      # Run with unset USER (Docker container edge case) and clean HOME
+      out="$(env -u USER PATH="$test_path" HOME="$fx/home" \
+        ./rigforce.sh --distro kalighost --dry-run "${extra_args[@]}" </dev/null 2>&1)"
+
+      # Required terminal/shell packages
+      [[ "$out" == *"apt-get install -y"* ]]
+      [[ "$out" == *" zsh"* ]]
+      [[ "$out" == *" lsd"* ]]
+      [[ "$out" == *" bat"* ]]
+      [[ "$out" == *" fzf"* ]]
+      [[ "$out" == *" zsh-syntax-highlighting"* ]]
+      [[ "$out" == *" git"* ]]
+      [[ "$out" == *" curl"* ]]
+      [[ "$out" == *" wget"* ]]
+
+      # Required shell customization steps
+      [[ "$out" == *"https://github.com/romkatv/powerlevel10k.git"* ]]
+      [[ "$out" == *"https://github.com/junegunn/fzf.git"* ]]
+      [[ "$out" == *".fzf/install"* ]]
+      [[ "$out" == *"sudo.plugin.zsh"* ]]
+      [[ "$out" == *"${fx}/home/.zshrc"* ]]
+      [[ "$out" == *"${fx}/home/.p10k.zsh"* ]]
+      [[ "$out" == *"chsh -s"* && "$out" == *"zsh"* ]]
+      [[ "$out" == *"dry-run summary"* ]]
+    done
+
+    # Verify Debian/Kali batcat -> bat alias and zsh-syntax-highlighting path in unified .zshrc
+    grep -q 'alias bat="batcat"' configs/shell/.zshrc
+    grep -q '/usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh' configs/shell/.zshrc
+
+    # Behavioral check in isolated interactive zsh when only batcat & lsd exist
+    if command -v zsh >/dev/null 2>&1; then
+      mkdir -p "$fx/zsh_bin" "$fx/zsh_home" "$fx/zsh_sys"
+      cp configs/shell/.zshrc "$fx/zsh_home/.zshrc"
+      printf '#!/usr/bin/env bash\nexit 0\n' >"$fx/zsh_bin/batcat"
+      printf '#!/usr/bin/env bash\nexit 0\n' >"$fx/zsh_bin/lsd"
+      chmod +x "$fx/zsh_bin/batcat" "$fx/zsh_bin/lsd"
+      local tool tool_path
+      for tool in zsh env grep awk xargs tr sort head mkdir touch cat rm mv dircolors find; do
+        tool_path="$(command -v "$tool" 2>/dev/null || true)"
+        if [[ -n "$tool_path" ]]; then
+          ln -sf "$tool_path" "$fx/zsh_sys/$tool"
+        fi
+      done
+      local zsh_out=""
+      zsh_out="$(env -i HOME="$fx/zsh_home" ZDOTDIR="$fx/zsh_home" \
+        PATH="$fx/zsh_bin:$fx/zsh_sys" TERM=xterm-256color \
+        "$fx/zsh_sys/zsh" -o NO_GLOBAL_RCS -ic 'alias bat; alias cat; alias ls' </dev/null 2>&1)"
+      [[ "$zsh_out" == *"bat=batcat"* ]]
+      [[ "$zsh_out" == *"cat=batcat"* ]]
+      [[ "$zsh_out" == *"ls='lsd --group-dirs=first'"* ]]
+    fi
+
+    # Verify empty powerlevel10k/.fzf dirs do NOT produce false-positive [SKIP]
+    mkdir -p "$fx/home/powerlevel10k" "$fx/home/.fzf"
+    : >"$fx/home/.fzf.zsh"
+    local empty_dir_out=""
+    empty_dir_out="$(
+      PATH="$test_path" HOME="$fx/home" RIGFORCE_DRY_RUN=1 \
+        bash -euo pipefail -c '
+          source lib/common.sh
+          deploy_shell_configs "$PWD/configs" 0
+        ' 2>&1
+    )"
+    [[ "$empty_dir_out" == *"https://github.com/romkatv/powerlevel10k.git"* ]]
+    [[ "$empty_dir_out" == *"https://github.com/junegunn/fzf.git"* ]]
+    [[ "$empty_dir_out" == *".fzf/install"* ]]
+  )
+}
+
+check_target_identity_unit() {
+  (
+    set -euo pipefail
+    # shellcheck source=lib/common.sh
+    source lib/common.sh
+
+    local fx=""
+    make_tmpdir fx rf-identity
+    mkdir -p "$fx/bin"
+    cat >"$fx/bin/getent" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == "passwd" && "$2" == "kali" ]]; then
+  printf 'kali:x:1000:1000::/home/kali:/bin/bash\n'
+  exit 0
+fi
+if [[ "$1" == "passwd" && "$2" == "root" ]]; then
+  printf 'root:x:0:0::/root:/bin/bash\n'
+  exit 0
+fi
+exec /usr/bin/getent "$@"
+EOF
+    chmod +x "$fx/bin/getent"
+    # shellcheck disable=SC2031
+    local test_path="${fx}/bin:${PATH}"
+
+    # Unset USER must fall back cleanly to id -un
+    local u_unset=""
+    u_unset="$(env -u USER bash -euo pipefail -c 'source lib/common.sh; resolve_target_user')"
+    [[ "$u_unset" == "$(id -un)" ]]
+
+    # Simulated root + SUDO_USER=kali must resolve target user=kali and target home=/home/kali
+    local u_sudo="" h_sudo=""
+    u_sudo="$(PATH="$test_path" RIGFORCE_EFFECTIVE_UID=0 SUDO_USER=kali USER=root HOME=/root \
+      bash -euo pipefail -c 'source lib/common.sh; resolve_target_user')"
+    h_sudo="$(PATH="$test_path" RIGFORCE_EFFECTIVE_UID=0 SUDO_USER=kali USER=root HOME=/root \
+      bash -euo pipefail -c 'source lib/common.sh; resolve_target_home "$1"' _ "$u_sudo")"
+    [[ "$u_sudo" == "kali" && "$h_sudo" == "/home/kali" ]]
+
+    # Simulated native root container (no SUDO_USER, HOME=/) must resolve user=root and home=/root
+    local u_root="" h_root=""
+    u_root="$(PATH="$test_path" RIGFORCE_EFFECTIVE_UID=0 SUDO_USER="" USER="" HOME="/" \
+      bash -euo pipefail -c 'source lib/common.sh; resolve_target_user')"
+    h_root="$(PATH="$test_path" RIGFORCE_EFFECTIVE_UID=0 SUDO_USER="" USER="" HOME="/" \
+      bash -euo pipefail -c 'source lib/common.sh; resolve_target_home "$1"' _ "$u_root")"
+    [[ "$u_root" == "root" && "$h_root" == "/root" ]]
+
+    # Root without SUDO_USER but inherited HOME=/home/kali (e.g. su without -) must NOT write to /home/kali
+    local u_su="" h_su=""
+    u_su="$(PATH="$test_path" RIGFORCE_EFFECTIVE_UID=0 SUDO_USER="" USER="kali" HOME="/home/kali" \
+      bash -euo pipefail -c 'source lib/common.sh; resolve_target_user')"
+    h_su="$(PATH="$test_path" RIGFORCE_EFFECTIVE_UID=0 SUDO_USER="" USER="kali" HOME="/home/kali" \
+      bash -euo pipefail -c 'source lib/common.sh; resolve_target_home "$1"' _ "$u_su")"
+    [[ "$u_su" == "root" && "$h_su" == "/root" ]]
+
+    # Non-root user with inherited HOME=/root must resolve to /home/kali, not /root
+    local h_nonroot=""
+    h_nonroot="$(PATH="$test_path" RIGFORCE_EFFECTIVE_UID=1000 SUDO_USER="" USER="kali" HOME="/root" \
+      bash -euo pipefail -c 'source lib/common.sh; resolve_target_home kali')"
+    [[ "$h_nonroot" == "/home/kali" ]]
+  )
+}
+
+check_kalighost_optional_pkg_fallback_unit() {
+  (
+    set -euo pipefail
+    # shellcheck source=lib/common.sh
+    source lib/common.sh
+    # shellcheck source=distros/kalighost.sh
+    source distros/kalighost.sh
+
+    local fx=""
+    make_tmpdir fx rf-kalighost-optpkg
+    mkdir -p "$fx/bin"
+    cat >"$fx/bin/dpkg-query" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+    cat >"$fx/bin/sudo" <<'EOF'
+#!/usr/bin/env bash
+exec "$@"
+EOF
+    cat >"$fx/bin/apt-get" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "${fx}/apt.log"
+local_arg=""
+for local_arg in "\$@"; do
+  if [[ "\$local_arg" == "intel-media-va-driver" ]]; then
+    exit 100
+  fi
+done
+exit 0
+EOF
+    chmod +x "$fx/bin/dpkg-query" "$fx/bin/sudo" "$fx/bin/apt-get"
+    : >"$fx/apt.log"
+
+    # shellcheck disable=SC2031
+    local opt_path="${fx}/bin:${PATH}"
+    local out=""
+    out="$(
+      PATH="$opt_path" RIGFORCE_DRY_RUN=0 \
+        bash -euo pipefail -c '
+          source lib/common.sh
+          source distros/kalighost.sh
+          _kalighost_install_optional_packages thunar intel-media-va-driver libvulkan1
+          printf "APPLIED=%s\n" "$APPLIED_COUNT"
+        ' 2>&1
+    )"
+    [[ "$out" == *"retrying individually"* ]]
+    [[ "$out" == *"Optional KaliGhost package 'intel-media-va-driver' unavailable"* ]]
+    [[ "$out" == *"APPLIED=2"* ]]
+    grep -Fxq "install -y thunar" "$fx/apt.log"
+    grep -Fxq "install -y libvulkan1" "$fx/apt.log"
+  )
+}
+
 check_sticky_banner_unit() {
   (
     set -euo pipefail
@@ -516,6 +737,8 @@ main() {
     check_kalighost_skips_hypervisor
   run_check "kalighost dry-run includes nvim, kitty, Orchis/Papirus GTK, shell & omits WM stack" \
     check_kalighost_full_profile_dry_run
+  run_check "kalighost dry-run (default & --allow-root, unset USER) has full shell parity with kali" \
+    check_kalighost_shell_parity_dry_run
 
   run_check "Reject invalid --distro" \
     bash -c '! ./rigforce.sh --distro invalid --hypervisor kvm --dry-run >/dev/null 2>&1'
@@ -529,6 +752,8 @@ main() {
   run_check "ensure_packages mock (pacman + dpkg-query filtering & skip)" check_ensure_packages_mock_unit
   run_check "Second-pass strict idempotency ([SKIP] & 0 rewrites)" check_second_pass_zero_rewrites
   run_check "Sticky banner (non-TTY safe + auto-clear before scroll + teardown)" check_sticky_banner_unit
+  run_check "Target user/home resolution (unset USER, sudo --allow-root, native root)" check_target_identity_unit
+  run_check "KaliGhost optional GUI/GPU pkg failure propagates and retries individually" check_kalighost_optional_pkg_fallback_unit
 
   printf '\nSummary: %d passed, %d failed\n' "$PASS_COUNT" "$FAIL_COUNT"
   [[ "$FAIL_COUNT" -eq 0 ]]

@@ -79,6 +79,7 @@ if (( $+commands[bat] )); then
   _rf_bat="bat"
 elif (( $+commands[batcat] )); then
   _rf_bat="batcat"
+  alias bat="batcat"
 fi
 if [[ -n "${_rf_bat:-}" ]]; then
   alias cat="${_rf_bat}"

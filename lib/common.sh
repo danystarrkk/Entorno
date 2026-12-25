@@ -105,12 +105,165 @@ run_cmd() {
   "$@"
 }
 
+# Returns the effective UID (overridable via RIGFORCE_EFFECTIVE_UID in unit tests).
+_rf_effective_uid() {
+  printf '%s\n' "${RIGFORCE_EFFECTIVE_UID:-${EUID:-$(id -u)}}"
+}
+
+# Resolves the target username safely even when $USER is unset (Docker containers)
+# or when invoked via sudo with --allow-root (prefers $SUDO_USER over root).
+resolve_target_user() {
+  if [[ "$(_rf_effective_uid)" -eq 0 ]]; then
+    if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != "root" ]] &&
+      getent passwd "${SUDO_USER}" >/dev/null 2>&1; then
+      printf '%s\n' "${SUDO_USER}"
+      return 0
+    fi
+    printf '%s\n' "root"
+    return 0
+  fi
+
+  if [[ -n "${USER:-}" ]]; then
+    printf '%s\n' "${USER}"
+    return 0
+  fi
+
+  id -un
+}
+
+# Resolves the target user's home directory without confusing /home/<user> and /root.
+resolve_target_home() {
+  local target_user="${1:-$(resolve_target_user)}"
+  local passwd_home=""
+  passwd_home="$(getent passwd "$target_user" 2>/dev/null | cut -d: -f6 || true)"
+
+  if [[ "$target_user" == "root" ]]; then
+    if [[ -n "${HOME:-}" && "${HOME}" != "/" && "${HOME}" != /home/* ]]; then
+      printf '%s\n' "${HOME}"
+      return 0
+    fi
+    printf '%s\n' "${passwd_home:-/root}"
+    return 0
+  fi
+
+  if [[ "$(_rf_effective_uid)" -eq 0 ]]; then
+    if [[ -n "$passwd_home" ]]; then
+      printf '%s\n' "$passwd_home"
+      return 0
+    fi
+    printf '%s\n' "/home/${target_user}"
+    return 0
+  fi
+
+  if [[ -n "${HOME:-}" && "${HOME}" != "/" && "${HOME}" != "/root" && "${HOME}" != /root/* ]]; then
+    printf '%s\n' "${HOME}"
+    return 0
+  fi
+
+  printf '%s\n' "${passwd_home:-/home/${target_user}}"
+}
+
+# Executes a command as <target_user> when running as root on behalf of a non-root user.
+run_as_target_user() {
+  local target_user="${1:?target user required}"
+  local target_home="${2:?target home required}"
+  shift 2
+
+  if [[ "$(_rf_effective_uid)" -eq 0 && "$target_user" != "root" ]]; then
+    if command -v sudo >/dev/null 2>&1; then
+      run_cmd sudo -u "$target_user" env HOME="$target_home" "$@"
+    elif command -v runuser >/dev/null 2>&1; then
+      run_cmd runuser -u "$target_user" -- env HOME="$target_home" "$@"
+    else
+      run_cmd env HOME="$target_home" "$@"
+    fi
+  elif [[ "$target_home" != "${HOME:-}" ]]; then
+    run_cmd env HOME="$target_home" "$@"
+  else
+    run_cmd "$@"
+  fi
+}
+
+# Fixes ownership on <path> when running as root on behalf of a non-root user.
+_rf_chown_to_target_user() {
+  local path="${1:?path required}"
+  local recursive="${2:-0}"
+
+  if is_dry_run || [[ "$(_rf_effective_uid)" -ne 0 ]]; then
+    return 0
+  fi
+
+  local target_user=""
+  target_user="$(resolve_target_user)"
+  if [[ "$target_user" == "root" ]]; then
+    return 0
+  fi
+
+  local target_group=""
+  target_group="$(id -gn "$target_user" 2>/dev/null || printf '%s' "$target_user")"
+  if [[ "$recursive" -eq 1 ]]; then
+    chown -R -- "${target_user}:${target_group}" "$path"
+  else
+    chown -- "${target_user}:${target_group}" "$path"
+  fi
+}
+
 # Executes a privileged command via sudo when not already root.
 run_as_root() {
-  if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+  if [[ "$(_rf_effective_uid)" -eq 0 ]]; then
     run_cmd "$@"
   else
     run_cmd sudo "$@"
+  fi
+}
+
+# Read-only root path test helper (uses direct test when root, sudo test when non-root live).
+_rf_root_test() {
+  local flag="${1:?}"
+  local path="${2:?}"
+  if is_dry_run; then
+    return 1
+  fi
+  if [[ "$(_rf_effective_uid)" -eq 0 ]]; then
+    test "$flag" "$path" 2>/dev/null
+  else
+    sudo test "$flag" "$path" 2>/dev/null
+  fi
+}
+
+# Canonical Debian/Kali terminal & shell packages shared identically by kali and kalighost.
+# shellcheck disable=SC2034
+readonly -a RIGFORCE_KALI_SHELL_PKGS=(
+  zsh
+  zsh-syntax-highlighting
+  bat
+  lsd
+  fzf
+  git
+  curl
+  wget
+  unzip
+)
+
+# Verifies Debian/Kali shell binaries (batcat/bat and zsh-syntax-highlighting).
+verify_kali_shell_binaries() {
+  if is_dry_run; then
+    log_info "[DRY-RUN] Verify Debian/Kali shell binaries (zsh, lsd, bat/batcat, fzf, zsh-syntax-highlighting)"
+    return 0
+  fi
+
+  if command -v batcat >/dev/null 2>&1; then
+    log_info "Detected Debian/Kali binary 'batcat' (aliased to 'bat' and 'cat' in unified .zshrc)."
+  elif command -v bat >/dev/null 2>&1; then
+    log_info "Detected binary 'bat' (mapped dynamically in unified .zshrc)."
+  else
+    log_warn "Neither 'batcat' nor 'bat' found in PATH after apt install."
+  fi
+
+  if [[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
+    log_info "Detected zsh-syntax-highlighting at /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh."
+  else
+    log_warn "zsh-syntax-highlighting script not found at /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh."
   fi
 }
 
@@ -215,9 +368,17 @@ install_dir_clean() {
 
   case "$mode" in
     user)
-      run_cmd mkdir -p -- "$parent_dir"
+      if ! is_dry_run && [[ "$(_rf_effective_uid)" -eq 0 ]]; then
+        local target_user target_home
+        target_user="$(resolve_target_user)"
+        target_home="$(resolve_target_home "$target_user")"
+        run_as_target_user "$target_user" "$target_home" mkdir -p -- "$parent_dir"
+      else
+        run_cmd mkdir -p -- "$parent_dir"
+      fi
       run_cmd rm -rf -- "$norm_dest"
       run_cmd cp -a -- "$src" "$norm_dest"
+      _rf_chown_to_target_user "$norm_dest" 1
       ;;
     root)
       run_as_root mkdir -p -- "$parent_dir"
@@ -324,13 +485,13 @@ ensure_packages() {
 
   case "$pm" in
     pacman)
-      run_as_root pacman -S --noconfirm --needed "${missing[@]}"
+      run_as_root pacman -S --noconfirm --needed "${missing[@]}" || return $?
       ;;
     yay)
-      run_cmd yay -S --noconfirm --needed "${missing[@]}"
+      run_cmd yay -S --noconfirm --needed "${missing[@]}" || return $?
       ;;
     apt-get | apt)
-      run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}"
+      run_as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}" || return $?
       ;;
     *)
       log_err "ensure_packages: unsupported package manager '${pm}'"
@@ -448,9 +609,17 @@ ensure_file_synced() {
 
   case "$owner" in
     user)
-      mkdir -p -- "$parent_dir"
+      if [[ "$(_rf_effective_uid)" -eq 0 ]]; then
+        local target_user target_home
+        target_user="$(resolve_target_user)"
+        target_home="$(resolve_target_home "$target_user")"
+        run_as_target_user "$target_user" "$target_home" mkdir -p -- "$parent_dir"
+      else
+        mkdir -p -- "$parent_dir"
+      fi
       install -m "$mode" -- "$src" "$tmp_dst"
       mv -f -- "$tmp_dst" "$dst"
+      _rf_chown_to_target_user "$dst" 0
       ;;
     root)
       run_as_root mkdir -p -- "$parent_dir"
@@ -548,6 +717,37 @@ ensure_line_in_file() {
   record_applied
 }
 
+# Resolves the preferred zsh binary path, preferring entries present in /etc/shells.
+_resolve_zsh_bin() {
+  local detected=""
+  detected="$(command -v zsh 2>/dev/null || true)"
+
+  local -a candidates=()
+  if [[ -n "$detected" ]]; then
+    candidates+=("$detected")
+  fi
+  candidates+=("/usr/bin/zsh" "/bin/zsh")
+
+  local candidate
+  if [[ -r /etc/shells ]]; then
+    for candidate in "${candidates[@]}"; do
+      if [[ -x "$candidate" ]] && grep -Fxq "$candidate" /etc/shells 2>/dev/null; then
+        printf '%s\n' "$candidate"
+        return 0
+      fi
+    done
+  fi
+
+  for candidate in "${candidates[@]}"; do
+    if [[ -x "$candidate" ]]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+
+  printf '%s\n' "/usr/bin/zsh"
+}
+
 # Ensures a user's login shell matches <shell_path> (resolving symlinks like /bin/zsh vs /usr/bin/zsh).
 # Usage: ensure_default_shell <user> <shell_path>
 ensure_default_shell() {
@@ -576,12 +776,21 @@ ensure_default_shell() {
     fi
   fi
 
-  if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-    run_cmd chsh -s "$shell_path" "$user"
-  else
+  if is_dry_run; then
     run_as_root chsh -s "$shell_path" "$user"
+    record_applied
+    return 0
   fi
-  record_applied
+
+  if run_as_root chsh -s "$shell_path" "$user"; then
+    record_applied
+  elif command -v usermod >/dev/null 2>&1 && run_as_root usermod -s "$shell_path" "$user"; then
+    log_warn "chsh failed for ${user}; updated default shell via usermod -s ${shell_path}."
+    record_applied
+  else
+    log_err "Failed to change default shell for ${user} to ${shell_path}."
+    return 1
+  fi
 }
 
 # Writes content to <target_file> atomically only when missing or different.
@@ -689,6 +898,37 @@ install_zsh_sudo() {
   log_ok "Installed zsh-sudo plugin -> ${target}"
 }
 
+# Generates a fallback .fzf.zsh using system-installed fzf (e.g. apt fzf on Debian/Kali)
+# if upstream ~/.fzf/install fails inside a container.
+_write_system_fzf_zsh_fallback() {
+  local fzf_rc="${1:?}"
+  local owner="${2:-user}"
+  local content=""
+
+  if [[ -r /usr/share/doc/fzf/examples/key-bindings.zsh || -r /usr/share/doc/fzf/examples/completion.zsh ]]; then
+    content=$(
+      cat <<'EOF'
+# Generated by RigForce fallback (Debian/Kali system fzf package)
+[[ -r /usr/share/doc/fzf/examples/completion.zsh ]] && source /usr/share/doc/fzf/examples/completion.zsh
+[[ -r /usr/share/doc/fzf/examples/key-bindings.zsh ]] && source /usr/share/doc/fzf/examples/key-bindings.zsh
+EOF
+    )
+  elif command -v fzf >/dev/null 2>&1; then
+    content=$(
+      cat <<'EOF'
+# Generated by RigForce fallback (system fzf --zsh)
+if (( $+commands[fzf] )); then
+  source <(fzf --zsh 2>/dev/null || true)
+fi
+EOF
+    )
+  else
+    return 1
+  fi
+
+  write_file_if_changed "$fzf_rc" "$content" "$owner" 0644
+}
+
 # Deploys unified configs/shell/{.zshrc,.p10k.zsh}, Powerlevel10k, fzf, and default zsh shell.
 deploy_shell_configs() {
   local configs_dir="${1:?configs dir required}"
@@ -700,60 +940,97 @@ deploy_shell_configs() {
     return 1
   fi
 
-  # User Powerlevel10k
-  if [[ -d "${HOME}/powerlevel10k" ]]; then
-    log_skip "${HOME}/powerlevel10k already installed."
+  local target_user target_home
+  target_user="$(resolve_target_user)"
+  target_home="$(resolve_target_home "$target_user")"
+
+  # User Powerlevel10k (verify actual theme file to avoid false-positive skips on empty dirs)
+  if [[ -f "${target_home}/powerlevel10k/powerlevel10k.zsh-theme" ]]; then
+    log_skip "${target_home}/powerlevel10k already installed."
   else
-    run_cmd git clone --depth=1 https://github.com/romkatv/powerlevel10k.git "${HOME}/powerlevel10k"
+    if ! is_dry_run && [[ -d "${target_home}/powerlevel10k" ]]; then
+      rm -rf -- "${target_home}/powerlevel10k"
+    fi
+    run_as_target_user "$target_user" "$target_home" \
+      git clone --depth=1 https://github.com/romkatv/powerlevel10k.git "${target_home}/powerlevel10k"
     record_applied
   fi
 
-  # User fzf (clone + bindings only if not already set up)
-  if [[ -d "${HOME}/.fzf" ]]; then
-    log_skip "${HOME}/.fzf already cloned."
+  # User fzf (clone + bindings; verify executable install script and non-empty .fzf.zsh)
+  if [[ -x "${target_home}/.fzf/install" ]]; then
+    log_skip "${target_home}/.fzf already cloned."
   else
-    run_cmd git clone --depth=1 https://github.com/junegunn/fzf.git "${HOME}/.fzf"
-    record_applied
+    if ! is_dry_run && [[ -d "${target_home}/.fzf" ]]; then
+      rm -rf -- "${target_home}/.fzf"
+    fi
+    if run_as_target_user "$target_user" "$target_home" \
+      git clone --depth=1 https://github.com/junegunn/fzf.git "${target_home}/.fzf"; then
+      record_applied
+    else
+      log_warn "Failed to clone fzf into ${target_home}/.fzf; will use system fzf fallback if available."
+    fi
   fi
-  if [[ -f "${HOME}/.fzf.zsh" ]]; then
-    log_skip "${HOME}/.fzf.zsh already generated."
+  if [[ -s "${target_home}/.fzf.zsh" ]]; then
+    log_skip "${target_home}/.fzf.zsh already generated."
+  elif is_dry_run || [[ -x "${target_home}/.fzf/install" ]]; then
+    if run_as_target_user "$target_user" "$target_home" \
+      "${target_home}/.fzf/install" --key-bindings --completion --no-update-rc; then
+      record_applied
+    else
+      log_warn "${target_home}/.fzf/install failed; falling back to system fzf zsh integration."
+      _write_system_fzf_zsh_fallback "${target_home}/.fzf.zsh" user || true
+    fi
   else
-    run_cmd "${HOME}/.fzf/install" --key-bindings --completion --no-update-rc
-    record_applied
+    _write_system_fzf_zsh_fallback "${target_home}/.fzf.zsh" user || true
   fi
 
   # Sync unified user dotfiles
-  ensure_file_synced "${shell_src}/.zshrc" "${HOME}/.zshrc" 0644 user
-  ensure_file_synced "${shell_src}/.p10k.zsh" "${HOME}/.p10k.zsh" 0644 user
+  ensure_file_synced "${shell_src}/.zshrc" "${target_home}/.zshrc" 0644 user
+  ensure_file_synced "${shell_src}/.p10k.zsh" "${target_home}/.p10k.zsh" 0644 user
 
-  # Ensure user default shell is zsh
+  # Ensure target user default shell is zsh
   local zsh_bin=""
-  zsh_bin="$(command -v zsh 2>/dev/null || printf '%s' "/usr/bin/zsh")"
-  ensure_default_shell "$USER" "$zsh_bin"
+  zsh_bin="$(_resolve_zsh_bin)"
+  ensure_default_shell "$target_user" "$zsh_bin"
 
-  # Root shell parity (only when requested and not already running as root)
-  if [[ "$include_root" -eq 1 && "${EUID:-$(id -u)}" -ne 0 ]]; then
+  # Root shell parity (when requested and primary target is not already root at /root)
+  if [[ "$include_root" -eq 1 && "$target_user" != "root" && "$target_home" != "/root" ]]; then
     ensure_root_config
 
-    if ! is_dry_run && sudo test -d /root/powerlevel10k 2>/dev/null; then
+    if _rf_root_test -f /root/powerlevel10k/powerlevel10k.zsh-theme; then
       log_skip "/root/powerlevel10k already installed."
     else
+      if _rf_root_test -d /root/powerlevel10k; then
+        run_as_root rm -rf -- /root/powerlevel10k
+      fi
       run_as_root git clone --depth=1 https://github.com/romkatv/powerlevel10k.git /root/powerlevel10k
       record_applied
     fi
 
-    if ! is_dry_run && sudo test -d /root/.fzf 2>/dev/null; then
+    if _rf_root_test -x /root/.fzf/install; then
       log_skip "/root/.fzf already cloned."
     else
-      run_as_root git clone --depth=1 https://github.com/junegunn/fzf.git /root/.fzf
-      record_applied
+      if _rf_root_test -d /root/.fzf; then
+        run_as_root rm -rf -- /root/.fzf
+      fi
+      if run_as_root git clone --depth=1 https://github.com/junegunn/fzf.git /root/.fzf; then
+        record_applied
+      else
+        log_warn "Failed to clone fzf into /root/.fzf; will use system fzf fallback if available."
+      fi
     fi
 
-    if ! is_dry_run && sudo test -f /root/.fzf.zsh 2>/dev/null; then
+    if _rf_root_test -s /root/.fzf.zsh; then
       log_skip "/root/.fzf.zsh already generated."
+    elif is_dry_run || _rf_root_test -x /root/.fzf/install; then
+      if run_as_root env HOME=/root /root/.fzf/install --key-bindings --completion --no-update-rc; then
+        record_applied
+      else
+        log_warn "/root/.fzf/install failed; falling back to system fzf zsh integration."
+        _write_system_fzf_zsh_fallback /root/.fzf.zsh root || true
+      fi
     else
-      run_as_root /root/.fzf/install --key-bindings --completion --no-update-rc
-      record_applied
+      _write_system_fzf_zsh_fallback /root/.fzf.zsh root || true
     fi
 
     ensure_file_synced "${shell_src}/.zshrc" /root/.zshrc 0644 root
@@ -770,11 +1047,19 @@ deploy_nvim_config() {
     return 0
   fi
 
-  if [[ -d "${HOME}/.config/nvim" ]]; then
-    log_skip "${HOME}/.config/nvim already exists."
+  local target_user target_home
+  target_user="$(resolve_target_user)"
+  target_home="$(resolve_target_home "$target_user")"
+
+  if [[ -d "${target_home}/.config/nvim" ]]; then
+    log_skip "${target_home}/.config/nvim already exists."
   else
-    run_cmd git clone --depth=1 "$nvim_repo" "${HOME}/.config/nvim"
-    record_applied
+    if run_as_target_user "$target_user" "$target_home" \
+      git clone --depth=1 "$nvim_repo" "${target_home}/.config/nvim"; then
+      record_applied
+    else
+      log_warn "Failed to clone Neovim config (${nvim_repo}); continuing."
+    fi
   fi
 }
 
@@ -889,14 +1174,18 @@ gtk-icon-theme-name=${icon_theme}
 EOF
   )
 
+  local target_user target_home
+  target_user="$(resolve_target_user)"
+  target_home="$(resolve_target_home "$target_user")"
+
   _ensure_gsetting org.gnome.desktop.interface color-scheme prefer-dark
   _ensure_gsetting org.gnome.desktop.interface gtk-theme "$gtk_theme"
   _ensure_gsetting org.gnome.desktop.interface icon-theme "$icon_theme"
 
-  write_file_if_changed "${HOME}/.config/gtk-3.0/settings.ini" "$gtk_ini" user 0644
-  write_file_if_changed "${HOME}/.config/gtk-4.0/settings.ini" "$gtk_ini" user 0644
+  write_file_if_changed "${target_home}/.config/gtk-3.0/settings.ini" "$gtk_ini" user 0644
+  write_file_if_changed "${target_home}/.config/gtk-4.0/settings.ini" "$gtk_ini" user 0644
 
-  if [[ "$include_root" -eq 1 && "${EUID:-$(id -u)}" -ne 0 ]]; then
+  if [[ "$include_root" -eq 1 && "$target_user" != "root" && "$target_home" != "/root" ]]; then
     ensure_root_config "gtk-3.0"
     ensure_root_config "gtk-4.0"
     write_file_if_changed /root/.config/gtk-3.0/settings.ini "$gtk_ini" root 0644

@@ -26,36 +26,28 @@ distro_install_base() {
     fonts-noto-color-emoji fonts-noto-extra fonts-roboto fonts-open-sans
   )
 
-  # Core Kali desktop packages (hypervisor guest additions live in hypervisors/*.sh)
+  # Core Kali desktop packages (hypervisor guest additions live in hypervisors/*.sh;
+  # shell/terminal base lives in RIGFORCE_KALI_SHELL_PKGS shared with kalighost)
   local -a desktop_pkgs=(
     dconf-cli libglib2.0-bin arc-theme papirus-icon-theme flameshot
     pocl-opencl-icd xclip xsel neovim x11-xserver-utils bspwm sxhkd picom
-    polybar rofi feh kitty zsh zsh-syntax-highlighting bat lsd npm
+    polybar rofi feh kitty npm
     suckless-tools libglib2.0-dev docker.io docker-compose arandr ripgrep
     mesa-utils libgl1-mesa-dri libglx-mesa0 xdg-user-dirs dunst
-    libnotify-bin alsa-utils i3lock-fancy x11-xkb-utils git wget curl unzip
+    libnotify-bin alsa-utils i3lock-fancy x11-xkb-utils
   )
 
-  if _kali_any_pkg_missing "${font_pkgs[@]}" "${desktop_pkgs[@]}"; then
+  if _kali_any_pkg_missing "${RIGFORCE_KALI_SHELL_PKGS[@]}" "${font_pkgs[@]}" "${desktop_pkgs[@]}"; then
     run_as_root apt-get update -y
     record_applied
   else
     log_skip "All Kali apt packages already installed; skipping apt-get update."
   fi
 
+  ensure_packages apt-get "${RIGFORCE_KALI_SHELL_PKGS[@]}"
+  verify_kali_shell_binaries
   ensure_packages apt-get "${font_pkgs[@]}"
   ensure_packages apt-get "${desktop_pkgs[@]}"
-
-  # Verify dynamic batcat/bat presence (configs/shell/.zshrc adapts automatically)
-  if ! is_dry_run; then
-    if command -v batcat >/dev/null 2>&1; then
-      log_info "Detected Debian/Kali binary 'batcat' (mapped dynamically in unified .zshrc)."
-    elif command -v bat >/dev/null 2>&1; then
-      log_info "Detected binary 'bat' (mapped dynamically in unified .zshrc)."
-    else
-      log_warn "Neither 'batcat' nor 'bat' found in PATH after apt install."
-    fi
-  fi
 
   install_nerd_fonts_all
   ensure_root_config
@@ -80,7 +72,7 @@ distro_install_base() {
 
   # Docker service + group membership
   ensure_service_enabled docker.service 0
-  ensure_user_in_group "$USER" docker
+  ensure_user_in_group "$(resolve_target_user)" docker
 
   configure_gtk_dark_theme "Arc-Dark" "Papirus-Dark" 1
   log_ok "Kali Linux base step completed."
