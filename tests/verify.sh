@@ -324,6 +324,42 @@ check_second_pass_zero_rewrites() {
   )
 }
 
+check_kalighost_skips_hypervisor() {
+  (
+    set -euo pipefail
+    # shellcheck source=lib/common.sh
+    source lib/common.sh
+    local fx=""
+    make_tmpdir fx rf-kalighost-hv
+    mkdir -p "$fx/docker"
+    touch "$fx/docker/.dockerenv"
+
+    # 1. CLI: --distro kalighost without --hypervisor must not prompt and resolves to bare
+    local out_cli=""
+    out_cli="$(./rigforce.sh --distro kalighost --dry-run </dev/null 2>&1)"
+    [[ "$out_cli" != *"Select target hypervisor"* ]]
+    [[ "$out_cli" == *"skipping hypervisor selection (hypervisor=bare)"* ]]
+    [[ "$out_cli" == *"Hypervisor : bare"* ]]
+    [[ "$out_cli" == *"dry-run summary"* ]]
+
+    # 2. CLI: --distro kalighost with non-bare --hypervisor must warn and force bare
+    local out_override=""
+    out_override="$(./rigforce.sh --distro kalighost --hypervisor kvm --dry-run </dev/null 2>&1)"
+    [[ "$out_override" == *"overriding --hypervisor 'kvm' to 'bare'"* ]]
+    [[ "$out_override" == *"Hypervisor : bare"* ]]
+    [[ "$out_override" != *"Hypervisor : kvm"* ]]
+
+    # 3. Interactive (non-TTY): selecting kalighost must skip hypervisor menu and resolve to bare
+    local out_interactive=""
+    out_interactive="$(printf '1\n' | RIGFORCE_DETECT_ROOT="$fx/docker" ./rigforce.sh --dry-run 2>&1)"
+    [[ "$out_interactive" == *"Select target distro / runtime:"* ]]
+    [[ "$out_interactive" != *"Select target hypervisor"* ]]
+    [[ "$out_interactive" == *"skipping hypervisor selection (hypervisor=bare)"* ]]
+    [[ "$out_interactive" == *"Hypervisor : bare"* ]]
+    [[ "$out_interactive" == *"dry-run summary"* ]]
+  )
+}
+
 check_sticky_banner_unit() {
   (
     set -euo pipefail
@@ -433,6 +469,9 @@ main() {
     run_check "./rigforce.sh --distro ${distro} --hypervisor ${hv} --dry-run (with summary)" \
       bash -c "./rigforce.sh --distro '${distro}' --hypervisor '${hv}' --dry-run | grep -q 'dry-run summary'"
   done
+
+  run_check "kalighost skips hypervisor selection & enforces bare (CLI + interactive)" \
+    check_kalighost_skips_hypervisor
 
   run_check "Reject invalid --distro" \
     bash -c '! ./rigforce.sh --distro invalid --hypervisor kvm --dry-run >/dev/null 2>&1'

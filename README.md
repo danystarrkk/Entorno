@@ -76,7 +76,7 @@ Detecta automáticamente la distro y el hipervisor, muestra el banner fijo y per
 | Flag | Descripción |
 | :--- | :--- |
 | `--distro <arch\|kali\|kalighost>` | Define el perfil de distro/entorno objetivo. |
-| `--hypervisor <kvm\|vmware\|virtualbox\|bare>` | Define el módulo de hipervisor o host físico. |
+| `--hypervisor <kvm\|vmware\|virtualbox\|bare>` | Define el módulo de hipervisor o host físico (se omite y fuerza `bare` en `kalighost`). |
 | `--dry-run` | Simula la ejecución (corre checks de solo lectura y muestra `[SKIP]` / `[DRY-RUN]`). |
 | `-y`, `--yes` | Omite la confirmación interactiva antes de aplicar cambios. |
 | `--allow-root` | Permite correr como `root` dentro de contenedores `kalighost` (equivale a `RIGFORCE_ALLOW_ROOT=1`). |
@@ -94,8 +94,8 @@ Detecta automáticamente la distro y el hipervisor, muestra el banner fijo y per
 # Instalación completa en Kali Linux sobre VMware
 ./rigforce.sh --distro kali --hypervisor vmware --yes
 
-# Provisionamiento headless en contenedor KaliGhost (Docker como root)
-./rigforce.sh --distro kalighost --hypervisor bare --allow-root --yes
+# Provisionamiento headless en contenedor KaliGhost (Docker como root; hypervisor=bare automático)
+./rigforce.sh --distro kalighost --allow-root --yes
 ```
 
 ## Atajos clave y cambios funcionales importantes

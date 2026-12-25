@@ -38,7 +38,7 @@ Usage:
 
 Options:
   --distro <arch|kali|kalighost>           Target distro/runtime profile
-  --hypervisor <kvm|vmware|virtualbox|bare> Target hypervisor/host profile
+  --hypervisor <kvm|vmware|virtualbox|bare> Target hypervisor/host profile (auto-bare for kalighost)
   --dry-run                                Simulate actions without modifying the system
   -y, --yes                                Skip interactive confirmation prompts
   --allow-root                             Allow running as root (valid for kalighost containers)
@@ -53,7 +53,7 @@ Examples:
   ./rigforce.sh
   ./rigforce.sh --distro arch --hypervisor kvm --dry-run
   ./rigforce.sh --distro kali --hypervisor vmware --yes
-  ./rigforce.sh --distro kalighost --hypervisor bare --allow-root --yes
+  ./rigforce.sh --distro kalighost --allow-root --yes
 EOF
 }
 
@@ -194,8 +194,8 @@ main() {
   _rigforce_ensure_exit_trap
   ui_banner_init "RigForce Installer — ${mode_label}"
 
-  # Auto-detect when either target was omitted
-  if [[ -z "$arg_distro" || -z "$arg_hypervisor" ]]; then
+  # Auto-detect when either target was omitted (kalighost always resolves hypervisor to bare)
+  if [[ -z "$arg_distro" || ( -z "$arg_hypervisor" && "$arg_distro" != "kalighost" ) ]]; then
     local detected_distro detected_hypervisor
     detected_distro="$(detect_distro)"
     detected_hypervisor="$(detect_hypervisor)"
@@ -207,10 +207,21 @@ main() {
       ui_select arg_distro "Select target distro / runtime:" "${distro_opts[@]}"
     fi
 
-    if [[ -z "$arg_hypervisor" ]]; then
+    if [[ "$arg_distro" != "kalighost" && -z "$arg_hypervisor" ]]; then
       local -a hv_opts=()
       _build_ordered_options hv_opts "$detected_hypervisor" kvm vmware virtualbox bare
       ui_select arg_hypervisor "Select target hypervisor / host:" "${hv_opts[@]}"
+    fi
+  fi
+
+  # KaliGhost always runs in Docker; enforce hypervisor=bare without prompting
+  if [[ "$arg_distro" == "kalighost" ]]; then
+    if [[ -z "$arg_hypervisor" ]]; then
+      arg_hypervisor="bare"
+      log_info "KaliGhost runs in Docker; skipping hypervisor selection (hypervisor=bare)."
+    elif [[ "$arg_hypervisor" != "bare" ]]; then
+      log_warn "KaliGhost runs in Docker; overriding --hypervisor '${arg_hypervisor}' to 'bare'."
+      arg_hypervisor="bare"
     fi
   fi
 
