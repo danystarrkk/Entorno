@@ -17,7 +17,7 @@
 - **Interfaz TUI + CLI no interactiva (`lib/ui.sh`)**: banner ASCII de la corona de **RigForce** fijado en la parte superior mediante región de scroll VT100 (con auto-limpieza de la zona inferior antes de hacer scroll), menú `ui_select` navegable con cursores (`↑`/`↓`, `j`/`k`) y degradación limpia fuera de TTY.
 - **Idempotencia estricta (`lib/common.sh`)**: cada recurso pasa por helpers centralizados (`ensure_packages`, `ensure_service_enabled`, `ensure_user_in_group`, `ensure_file_synced`, `ensure_dir_synced`, `ensure_line_in_file`, `ensure_default_shell`). Si ya está aplicado, registra `[SKIP]` sin reescribir nada y entrega un resumen final (`applied` / `skipped`).
 - **Modo `--dry-run` seguro**: ejecuta las verificaciones de solo lectura para mostrar exactamente qué se omitiría (`[SKIP]`) y qué se aplicaría (`[DRY-RUN]`), sin modificar el sistema ni pedir `sudo`.
-- **Preservación visual exacta por perfil**: mantiene intactas las paletas, fuentes, opacidades y estilos originales de `arch` (`backup/arch`), `kali` (`backup/main`) y `kalighost` (`backup/docker`).
+- **Preservación visual exacta por perfil**: mantiene intactas las paletas, fuentes, opacidades y estilos originales de `arch` (`origin/arch`), `kali` (`origin/main`) y `kalighost` (`origin/docker`).
 
 ## Matriz de soporte
 
@@ -25,7 +25,7 @@
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | **`arch`** | ✅ SPICE + VirtIO + drop-in systemd | ✅ `open-vm-tools` | ✅ `virtualbox-guest-utils` | ✅ No-op | `pacman` + `[multilib]` + BlackArch (SHA-256) + `yay` en temp dir + escritorio `bspwm` + shell unificada |
 | **`kali`** | ✅ SPICE + VirtIO | ✅ `open-vm-tools-desktop` | ✅ `virtualbox-guest-x11` | ✅ No-op | `apt-get` + escritorio `bspwm` + detección dinámica `batcat`/`bat` + perfil visual Kali |
-| **`kalighost`** | ➖ Headless (omite guest GUI) | ➖ Headless (omite guest GUI) | ➖ Headless (omite guest GUI) | ✅ Nativo | Contenedor CLI + `zsh` unificada + `kitty` opcional + detección `/dev/dri` (sin WM) |
+| **`kalighost`** | ➖ Auto `bare` (Docker) | ➖ Auto `bare` (Docker) | ➖ Auto `bare` (Docker) | ✅ Nativo | Contenedor Docker: `zsh` + `p10k` + `fzf` + `nvim` (`danystarrkk/nvim`) + `kitty` + `Orchis-Dark-Compact` / `Papirus-Dark` + stack GPU `/dev/dri` (omite únicamente capa WM y wallpapers) |
 
 ## Arquitectura del repositorio
 
@@ -122,13 +122,13 @@ La suite ejecuta automáticamente:
 4. Matriz CLI `--help` y `--dry-run` (`arch+kvm`, `kali+vmware`, `kalighost+bare`, `arch+virtualbox`).
 5. Pruebas unitarias de `lib/common.sh`, `lib/detect.sh`, `lib/ui.sh` (banner fijo) e idempotencia estricta (mocks de `pacman`/`dpkg-query` y segunda pasada con `[SKIP]` y `0` reescrituras).
 
-## Respaldo de ramas anteriores (`backup/*`)
+## Ramas históricas de referencia (`origin/*`)
 
-Antes de consolidar el repositorio en la arquitectura modular de **RigForce**, se crearon tags anotados en Git sobre las puntas históricas de cada rama para conservar un punto de recuperación completo:
+Las puntas históricas previas a la consolidación modular de **RigForce** se conservan en las ramas remotas del repositorio:
 
-| Tag | Referencia original |
+| Rama remota | Referencia original |
 | :--- | :--- |
-| `backup/main` | Punta histórica de Kali + VMware (`main`) |
-| `backup/arch` | Punta histórica de Arch + KVM-QEMU (`arch`) |
-| `backup/config-kvm` | Punta histórica de Kali + KVM-QEMU (`origin/config-kvm`) |
-| `backup/docker` | Punta histórica headless para Docker (`origin/docker`) |
+| `origin/main` | Rama principal consolidada (previa a RigForce: Kali + VMware) |
+| `origin/arch` | Punta histórica de Arch + KVM-QEMU |
+| `origin/config-kvm` | Punta histórica de Kali + KVM-QEMU |
+| `origin/docker` | Punta histórica para contenedor Docker / KaliGhost |

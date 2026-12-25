@@ -61,7 +61,7 @@ distro_install_base() {
   ensure_root_config
   deploy_desktop_configs "$configs_dir" 1
 
-  # Preserve Kali's exact Kitty palette/opacity (backup/main) and Polybar OS icon
+  # Preserve Kali's exact Kitty palette/opacity (origin/main) and Polybar OS icon
   if [[ -d "${configs_dir}/profiles/kali/kitty" ]]; then
     ensure_dir_synced "${configs_dir}/profiles/kali/kitty" "${HOME}/.config/kitty" user
     ensure_dir_synced "${configs_dir}/profiles/kali/kitty" /root/.config/kitty root

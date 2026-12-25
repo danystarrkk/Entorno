@@ -762,6 +762,22 @@ deploy_shell_configs() {
   fi
 }
 
+# Clones the user's Neovim configuration repository idempotently.
+deploy_nvim_config() {
+  local nvim_repo="${RIGFORCE_NVIM_REPO:-https://github.com/danystarrkk/nvim}"
+  if [[ -z "$nvim_repo" ]]; then
+    log_skip "RIGFORCE_NVIM_REPO is empty; skipping Neovim config clone."
+    return 0
+  fi
+
+  if [[ -d "${HOME}/.config/nvim" ]]; then
+    log_skip "${HOME}/.config/nvim already exists."
+  else
+    run_cmd git clone --depth=1 "$nvim_repo" "${HOME}/.config/nvim"
+    record_applied
+  fi
+}
+
 # Deploys graphical desktop configs (bspwm, sxhkd, kitty, picom, polybar, rofi, wallpapers, nvim).
 deploy_desktop_configs() {
   local configs_dir="${1:?configs dir required}"
@@ -826,15 +842,7 @@ deploy_desktop_configs() {
   fi
 
   # Optional Neovim config repository
-  local nvim_repo="${RIGFORCE_NVIM_REPO:-https://github.com/danystarrkk/nvim}"
-  if [[ -n "$nvim_repo" ]]; then
-    if [[ -d "${HOME}/.config/nvim" ]]; then
-      log_skip "${HOME}/.config/nvim already exists."
-    else
-      run_cmd git clone --depth=1 "$nvim_repo" "${HOME}/.config/nvim"
-      record_applied
-    fi
-  fi
+  deploy_nvim_config
 }
 
 # Sets a gsettings key only if its current value differs.

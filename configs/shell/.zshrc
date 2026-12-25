@@ -99,8 +99,8 @@ alias grepc='grep --colour=always'
 
 # Pentest helpers
 mkhack() {
-  mkdir -p -- nmap content exploits
-  touch -- notas
+  mkdir -p -- nmap content exploits burp
+  touch -- notas.md
 }
 
 extractPorts() {
@@ -146,12 +146,36 @@ cleartarget() {
   fi
 }
 
+# Fix for Java GUI apps (BurpSuite, Ghidra) under Xwayland
+alias xrun="env GDK_BACKEND=x11 _JAVA_AWT_WM_NONREPARENTING=1"
+
+# Run GUI tools requiring an isolated D-Bus session (useful inside Docker containers)
+sinDB() {
+  if (( $# == 0 )); then
+    printf '[!] Usage: sinDB <binary> [args...]\n' >&2
+    return 1
+  fi
+  if ! (( $+commands[dbus-run-session] )); then
+    printf '[!] dbus-run-session is not installed.\n' >&2
+    return 1
+  fi
+  printf '[+] Running '\''%s'\'' in a private D-Bus session...\n' "$*"
+  dbus-run-session "$@"
+}
+
 # Powerlevel10k & fzf
 if [[ -r "${HOME}/.p10k.zsh" ]]; then
   source "${HOME}/.p10k.zsh"
 fi
 if [[ -r "${HOME}/.fzf.zsh" ]]; then
   source "${HOME}/.fzf.zsh"
+fi
+
+# Optional kalibox awtkick Swing repaint workaround (enabled only when jar exists)
+if [[ -f "${HOME}/.local/share/awtkick/awtkick.jar" ]] && {
+  [[ -z "${JAVA_TOOL_OPTIONS:-}" || "${JAVA_TOOL_OPTIONS}" != *awtkick* ]]
+}; then
+  export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+${JAVA_TOOL_OPTIONS} }-javaagent:${HOME}/.local/share/awtkick/awtkick.jar"
 fi
 
 # Load zsh-syntax-highlighting LAST (Arch & Debian/Kali paths)

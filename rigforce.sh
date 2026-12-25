@@ -47,7 +47,6 @@ Options:
 Environment overrides:
   RIGFORCE_ALLOW_ROOT=1                    Same as --allow-root for kalighost
   RIGFORCE_NVIM_REPO=<url|"">              Override or disable Neovim config clone
-  RIGFORCE_INSTALL_KITTY=1                 Deploy kitty config under kalighost
 
 Examples:
   ./rigforce.sh

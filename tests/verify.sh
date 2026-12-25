@@ -360,6 +360,48 @@ check_kalighost_skips_hypervisor() {
   )
 }
 
+check_kalighost_full_profile_dry_run() {
+  (
+    set -euo pipefail
+    # shellcheck source=lib/common.sh
+    source lib/common.sh
+    local fx=""
+    make_tmpdir fx rf-kalighost-profile
+    mkdir -p "$fx/home"
+
+    # Run kalighost --dry-run against a clean fake HOME to verify every expected step deterministically
+    local out=""
+    out="$(HOME="$fx/home" ./rigforce.sh --distro kalighost --dry-run </dev/null 2>&1)"
+
+    # Must include nvim clone, kitty profile, Orchis/Papirus GTK theme, shell/p10k/fzf/zsh-sudo
+    [[ "$out" == *"https://github.com/danystarrkk/nvim"* ]]
+    [[ "$out" == *".config/kitty"* ]]
+    [[ "$out" == *"Orchis-Dark-Compact"* ]]
+    [[ "$out" == *"Papirus-Dark"* ]]
+    [[ "$out" == *"gtk-3.0/settings.ini"* ]]
+    [[ "$out" == *"gtk-4.0/settings.ini"* ]]
+    [[ "$out" == *"powerlevel10k"* ]]
+    [[ "$out" == *".fzf"* ]]
+    [[ "$out" == *"zsh-sudo"* ]]
+    [[ "$out" == *"dry-run summary"* ]]
+
+    # Must NOT deploy WM layer or wallpapers
+    [[ "$out" != *".config/bspwm"* ]]
+    [[ "$out" != *".config/picom"* ]]
+    [[ "$out" != *".config/sxhkd"* ]]
+    [[ "$out" != *".config/polybar"* ]]
+    [[ "$out" != *"wallpapers"* ]]
+
+    # Verify restored shell customizations in configs/shell/{.zshrc,.p10k.zsh}
+    grep -q 'alias xrun="env GDK_BACKEND=x11 _JAVA_AWT_WM_NONREPARENTING=1"' configs/shell/.zshrc
+    grep -q '^sinDB()' configs/shell/.zshrc
+    grep -q 'awtkick.jar' configs/shell/.zshrc
+    grep -q 'mkdir -p -- nmap content exploits burp' configs/shell/.zshrc
+    grep -q 'touch -- notas.md' configs/shell/.zshrc
+    grep -q 'POWERLEVEL9K_DIRENV_FOREGROUND=#81a1c1' configs/shell/.p10k.zsh
+  )
+}
+
 check_sticky_banner_unit() {
   (
     set -euo pipefail
@@ -472,6 +514,8 @@ main() {
 
   run_check "kalighost skips hypervisor selection & enforces bare (CLI + interactive)" \
     check_kalighost_skips_hypervisor
+  run_check "kalighost dry-run includes nvim, kitty, Orchis/Papirus GTK, shell & omits WM stack" \
+    check_kalighost_full_profile_dry_run
 
   run_check "Reject invalid --distro" \
     bash -c '! ./rigforce.sh --distro invalid --hypervisor kvm --dry-run >/dev/null 2>&1'
